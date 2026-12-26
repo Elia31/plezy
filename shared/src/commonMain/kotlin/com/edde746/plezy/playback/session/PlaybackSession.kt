@@ -1347,7 +1347,13 @@ class PlaybackSession(
         )
         foundSubtitles = playing.item.globalKey to results
         return results.map { r ->
-            SubtitleSearchHit(r.key, r.title ?: r.language ?: r.key, listOfNotNull(r.providerTitle, r.codec?.uppercase()).joinToString(" · ").ifEmpty { null })
+            val detail = listOfNotNull(
+                r.providerTitle,
+                r.codec?.uppercase(),
+                T.player.track.sdh.takeIf { r.hearingImpaired },
+                T.player.track.forced.takeIf { r.forced },
+            )
+            SubtitleSearchHit(r.key, r.title ?: r.language ?: r.key, detail.joinToString(" · ").ifEmpty { null })
         }
     }
 
