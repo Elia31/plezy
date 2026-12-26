@@ -130,7 +130,7 @@ class UrlPlaybackSession(
         mutableInfo.value = mutableInfo.value.copy(failure = PlaybackFailure.Engine(SimulatedHttpError.of(status)))
     }
 
-    override suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit> =
+    override suspend fun searchSubtitles(language: String, title: String?, sdhOnly: Boolean?): List<SubtitleSearchHit> =
         error("a URL has no server to search subtitles on")
 
     override suspend fun downloadSubtitle(key: String): SubtitleDownloadOutcome = error("a URL has no server to download subtitles from")

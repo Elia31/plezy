@@ -122,6 +122,40 @@ class SubtitleSearchTest {
     }
 
     @Test
+    fun theSdhSwitchSearchesAtOnceUntilTheSheetOpensAgain() = playerTest {
+        searchable()
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        dispatch(PlayerCommand.SearchSubtitles("en", "Big Buck"))
+        val switch = assertNotNull(state.subtitleSearch?.sdhOnly)
+        assertEquals("Only SDH subtitles" to false, switch.label to switch.selected)
+        session.actions.clear()
+
+        dispatch(switch.command)
+        advance(500.milliseconds)
+        assertEquals(listOf("search en Big Buck SDH only"), session.actions, "at once, the title typed before it included")
+        assertEquals(true, state.subtitleSearch?.sdhOnly?.selected)
+
+        dispatch(PlayerCommand.CloseMenu)
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        assertEquals("search en null", session.actions.last())
+        assertEquals(false, state.subtitleSearch?.sdhOnly?.selected)
+    }
+
+    @Test
+    fun theSdhSwitchStartsOnWhereTheAccountHasSdhOnly() = playerTest {
+        session.searchesSdhOnly = true
+        searchable()
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        assertEquals("search en null", session.actions.last(), "the account sees to it")
+        val switch = assertNotNull(state.subtitleSearch?.sdhOnly)
+        assertTrue(switch.selected)
+
+        dispatch(switch.command)
+        assertEquals("search en null not only SDH", session.actions.last())
+        assertEquals(false, state.subtitleSearch?.sdhOnly?.selected)
+    }
+
+    @Test
     fun aFailedSearchSaysWhy() = playerTest {
         searchable()
         session.searchFailure = IllegalStateException("HTTP 500")

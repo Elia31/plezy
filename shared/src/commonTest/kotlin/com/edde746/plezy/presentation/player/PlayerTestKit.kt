@@ -292,8 +292,15 @@ class FakeSession(title: String = "Big Buck Bunny") : PlayerSession {
     /** The results the last search to answer left to download, as the real session keeps them. */
     private var searchResults: Set<String>? = null
 
-    override suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit> {
-        actions += "search $language $title"
+    /** The account has subtitle searches list SDH only. */
+    override var searchesSdhOnly = false
+
+    override suspend fun searchSubtitles(language: String, title: String?, sdhOnly: Boolean?): List<SubtitleSearchHit> {
+        actions += "search $language $title" + when (sdhOnly) {
+            true -> " SDH only"
+            false -> " not only SDH"
+            null -> ""
+        }
         searchFailure?.let { throw it }
         val hits = if (hold) CompletableDeferred<List<SubtitleSearchHit>>().also { heldSearches += it }.await() else searchHits
         searchResults = hits.map { it.key }.toSet()
