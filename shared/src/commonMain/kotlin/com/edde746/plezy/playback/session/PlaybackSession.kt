@@ -25,7 +25,6 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaMarker
 import com.edde746.plezy.model.MediaVersionPreference
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.model.SubtitleAccessibilityPreference
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.playback.PlaybackFailure
@@ -69,6 +68,7 @@ import com.edde746.plezy.playback.tracks.PlexSubtitleDownloader
 import com.edde746.plezy.playback.tracks.PreferredSubtitle
 import com.edde746.plezy.playback.tracks.SourceSwitchOutcome
 import com.edde746.plezy.playback.tracks.SourceSubtitleChoice
+import com.edde746.plezy.playback.tracks.SubtitleSearchQuery
 import com.edde746.plezy.playback.tracks.SyncOffsetKind
 import com.edde746.plezy.playback.tracks.TrackManager
 import com.edde746.plezy.playback.tracks.TrackPlayer
@@ -1314,13 +1314,16 @@ class PlaybackSession(
         val playing = current ?: return emptyList()
         val plex = playing.backend as? PlexClient ?: error("subtitle search is Plex's")
         val preferences = env.profile()
-        val results = plex.searchSubtitles(
-            playing.item.id,
-            language,
-            title,
-            accessibility = preferences?.subtitleAccessibility ?: SubtitleAccessibilityPreference.PREFER_NON_SDH,
-            forced = preferences?.forcedSubtitles ?: ForcedSubtitlePreference.PREFER_NON_FORCED,
-        )
+        val query = SubtitleSearchQuery.parse(title.orEmpty())
+        val results = query.searchWith { name ->
+            plex.searchSubtitles(
+                playing.item.id,
+                language,
+                name,
+                accessibility = query.accessibility(preferences?.subtitleAccessibility),
+                forced = preferences?.forcedSubtitles ?: ForcedSubtitlePreference.PREFER_NON_FORCED,
+            )
+        }
         foundSubtitles = playing.item.globalKey to results
         return results.map { r ->
             val detail = listOfNotNull(

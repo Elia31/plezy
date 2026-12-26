@@ -102,7 +102,10 @@ interface PlayerSession {
     /** Play [SessionInfo.queue]'s entry [key]. */
     fun playQueueItem(key: String) {}
 
-    /** The server's subtitle providers' subtitles in [language] (ISO 639-1) for [title] (null: the video's). */
+    /**
+     * The server's subtitle providers' subtitles in [language] (ISO 639-1) for [title] (null: the video's), which may
+     * also be a release's or a subtitle file's name or a link to its OpenSubtitles page.
+     */
     suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit>
 
     /** Has the server download the search's subtitle [key] and switches to it once the server lists it. */
