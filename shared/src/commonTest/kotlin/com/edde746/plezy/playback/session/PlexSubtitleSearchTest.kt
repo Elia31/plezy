@@ -1,0 +1,71 @@
+package com.edde746.plezy.playback.session
+
+import com.edde746.plezy.model.AccountPreferences
+import com.edde746.plezy.model.ForcedSubtitlePreference
+import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.SubtitleAccessibilityPreference
+import com.edde746.plezy.playback.source.FakePlaybackServers
+import com.edde746.plezy.plex.TEST_SERVER_ID
+import com.edde746.plezy.plex.jsonResponse
+import com.edde746.plezy.plex.testPlexClient
+import io.ktor.http.Parameters
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The subtitle search of a video playing from a Plex server. */
+class PlexSubtitleSearchTest {
+    /** The query of each search the server got. */
+    private val searches = mutableListOf<Parameters>()
+
+    /** Movie 42 playing from a server that answers each search with [found]: `Stream` entries, by the title searched. */
+    private fun TestScope.rig(found: (title: String?) -> String = { "" }) = SessionRig(
+        this,
+        servers = FakePlaybackServers(
+            testPlexClient(
+                { request ->
+                    when (request.url.encodedPath) {
+                        "/library/metadata/42/subtitles" -> {
+                            searches += request.url.parameters
+                            jsonResponse("""{"MediaContainer":{"Stream":[${found(request.url.parameters["title"])}]}}""")
+                        }
+                        "/library/metadata/42" -> jsonResponse(
+                            """{"MediaContainer":{"Metadata":[{"ratingKey":"42","type":"movie","title":"Movie",
+                                "Media":[{"id":1,"container":"mkv","Part":[{"id":1,"key":"/library/parts/1/file.mkv","Stream":[]}]}]}]}}""",
+                        )
+                        else -> jsonResponse("{}")
+                    }
+                },
+                scope = backgroundScope,
+            ),
+        ),
+    )
+
+    private suspend fun SessionRig.search(scope: TestScope, title: String? = null): List<SubtitleSearchHit> {
+        session.start(PlayRequest.Item(ServerId(TEST_SERVER_ID), "42", item = movie("42").copy(serverId = TEST_SERVER_ID)))
+        scope.runCurrent()
+        return session.searchSubtitles("en", title)
+    }
+
+    @Test
+    fun theSearchGoesByTheAccountsSdhAndForcedPreference() = runTest {
+        with(rig()) {
+            profile = AccountPreferences(
+                subtitleAccessibility = SubtitleAccessibilityPreference.ONLY_SDH,
+                forcedSubtitles = ForcedSubtitlePreference.ONLY_NON_FORCED,
+            )
+            search(this@runTest)
+            assertEquals("2" to "3", searches.single().let { it["hearingImpaired"] to it["forced"] })
+        }
+    }
+
+    @Test
+    fun withoutPreferencesTheSearchHasPlexsDefaults() = runTest {
+        with(rig()) {
+            search(this@runTest)
+            assertEquals("0" to "0", searches.single().let { it["hearingImpaired"] to it["forced"] })
+        }
+    }
+}

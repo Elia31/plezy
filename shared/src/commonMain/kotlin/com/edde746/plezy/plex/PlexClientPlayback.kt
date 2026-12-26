@@ -27,6 +27,7 @@ import com.edde746.plezy.backend.net.throwIfHttpError
 import com.edde746.plezy.format.isTranscodableSubtitleCodec
 import com.edde746.plezy.format.subtitleExtension
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.ForcedSubtitlePreference
 import com.edde746.plezy.model.Lyrics
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -34,6 +35,7 @@ import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.MediaSubtitleTrack
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.PlaybackExtras
+import com.edde746.plezy.model.SubtitleAccessibilityPreference
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.model.findSourceAudioTrackForIntent
 import com.edde746.plezy.model.findSourceTrackForIntent
@@ -616,20 +618,21 @@ suspend fun PlexClient.selectedSubtitle(
 
 /**
  * Searches the server's subtitle providers for [ratingKey] in [language]: an ISO 639-1 code, or a regional variant
- * Plex tells apart (`pt-BR`, `pt-PT`, `zh-Hant`). An HTTP error throws.
+ * Plex tells apart (`pt-BR`, `pt-PT`, `zh-Hant`). [accessibility] and [forced] are the account's preferences: the
+ * server hands them to the provider as sent and never fills them in itself. An HTTP error throws.
  */
 suspend fun PlexClient.searchSubtitles(
     ratingKey: String,
     language: String,
     title: String? = null,
-    hearingImpaired: Int = 0,
-    forced: Int = 0,
+    accessibility: SubtitleAccessibilityPreference = SubtitleAccessibilityPreference.PREFER_NON_SDH,
+    forced: ForcedSubtitlePreference = ForcedSubtitlePreference.PREFER_NON_FORCED,
 ): List<PlexSubtitleSearchResult> = onRequests {
     val query = buildMap<String, Any?> {
         put("language", language)
         if (!title.isNullOrEmpty()) put("title", title)
-        put("hearingImpaired", hearingImpaired)
-        put("forced", forced)
+        put("hearingImpaired", accessibility.plexValue)
+        put("forced", forced.plexValue)
     }
     val response = http.get("/library/metadata/$ratingKey/subtitles", query)
     throwIfHttpError(response)
