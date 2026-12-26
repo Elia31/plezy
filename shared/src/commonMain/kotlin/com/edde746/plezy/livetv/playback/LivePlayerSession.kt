@@ -1044,7 +1044,8 @@ class LivePlayerSession(
     }
 
     // Live has no file info or subtitle search.
-    override suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit> = error("live has no subtitle search")
+    override suspend fun searchSubtitles(language: String, title: String?, sdhOnly: Boolean?): List<SubtitleSearchHit> =
+        error("live has no subtitle search")
     override suspend fun downloadSubtitle(key: String): SubtitleDownloadOutcome = error("live has no subtitle search")
     override suspend fun loadFileInfo(): MediaFileInfo? = null
 

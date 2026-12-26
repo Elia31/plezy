@@ -383,7 +383,8 @@ internal fun FileInfoSheet(info: FileInfoState?, initial: FocusRequester, modifi
 }
 
 /**
- * The subtitle search: the language (opening its list in place), the title searched (each edit goes to the store, which
+ * The subtitle search: the language (opening its list in place), the switch to SDH subtitles only
+ * ([SubtitleSearchState.sdhOnly]), the title searched (each edit goes to the store, which
  * searches once typing pauses; Search on the keyboard searches at once; on TV the keyboard waits for Select and the
  * arrows leave the field), then a spinner while it searches, the results (each downloads on a pick; while one downloads
  * its row spins and the others wait) and the outcome or failure.
@@ -417,6 +418,16 @@ internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusReq
                 )
             }
             return@MenuList
+        }
+        search.sdhOnly?.let { sdhOnly ->
+            OptionSwitch(
+                PlezyIcons.FilterList,
+                sdhOnly.label,
+                sdhOnly.selected,
+                adjustedProbe = null,
+                onToggle = { onCommand(sdhOnly.command) },
+                Modifier.layoutProbe("player.search.sdh"),
+            )
         }
         OutlinedTextField(
             state = query,

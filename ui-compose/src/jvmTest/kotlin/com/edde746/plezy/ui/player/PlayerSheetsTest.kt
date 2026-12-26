@@ -12,6 +12,8 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assert
@@ -330,6 +332,20 @@ class PlayerSheetsTest {
         onNodeWithText(vc.language).performClick()
         onNode(row("Swedish")).performClick()
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.SearchSubtitles("sv", null)), commands) }
+    }
+
+    /** The switch to SDH subtitles only flips in place, where the search has one. */
+    @Test
+    fun theSdhSwitchFlipsInPlace() = runComposeUiTest {
+        val label = T.accountPreferences.subtitleAccessibilityOptions.onlySdh
+        val state = mutableStateOf(search())
+        player(FormFactor.HANDHELD, onCommand = { commands += it }) { testPlayerState(menu = PlayerMenu.SUBTITLE_SEARCH).copy(subtitleSearch = state.value) }
+        onNodeWithText(label).assertDoesNotExist()
+        state.value = search().copy(sdhOnly = OptionChoice(label, null, selected = false, PlayerCommand.SetSearchSdhOnly(true)))
+        onNodeWithText(label).assertIsOff().performClick()
+        runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.SetSearchSdhOnly(true)), commands) }
+        state.value = search().copy(sdhOnly = OptionChoice(label, null, selected = true, PlayerCommand.SetSearchSdhOnly(false)))
+        onNodeWithText(label).assertIsOn()
     }
 
     /**

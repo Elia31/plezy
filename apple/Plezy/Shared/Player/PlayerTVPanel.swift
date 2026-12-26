@@ -771,9 +771,10 @@ private struct CustomSpeedControl: View {
     }
 }
 
-/// The subtitle search (Plex) in the subtitle menu's card: the language (a menu of the languages) and the title
-/// searched, then the results, a pick of which downloads it (one at a time), or the outcome. Opening it searches; an
-/// edit of the title searches once it is submitted, a language pick at once.
+/// The subtitle search (Plex) in the subtitle menu's card: the language (a menu of the languages), SDH subtitles only
+/// (checked while on) and the title searched, then the results, a pick of which downloads it (one at a time), or the
+/// outcome. Opening it searches; an edit of the title searches once it is submitted, a language pick or a flip of SDH
+/// only at once.
 private struct SubtitleSearchRows: View {
     let search: SubtitleSearchState
     let store: PlayerStore
@@ -793,6 +794,12 @@ private struct SubtitleSearchRows: View {
             .accessibilityLabel(T.shared.videoControls.language)
             .accessibilityValue(search.language)
             .accessibilityIdentifier("player.search.language")
+            if let sdhOnly = search.sdhOnly {
+                PanelRow(label: InterfaceLocale.shared.menuTitle(text: sdhOnly.label), detail: nil, chevron: false, selected: sdhOnly.selected) {
+                    store.dispatch(command: sdhOnly.command)
+                }
+                .accessibilityIdentifier("player.search.sdh")
+            }
             SearchTitleField(search: search, store: store)
             if search.searching {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)

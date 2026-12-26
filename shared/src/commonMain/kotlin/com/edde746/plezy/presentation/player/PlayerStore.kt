@@ -237,6 +237,8 @@ class PlayerStore internal constructor(
     private var storedSearchLanguage: String? = null
     /** The title typed; null searches the video's own. */
     private var searchTitle: String? = null
+    /** SDH subtitles only, or not, as the viewer chose since the sheet opened; null goes by the account. */
+    private var searchSdhOnly: Boolean? = null
     private var searching = false
     private var searchHits: List<SubtitleSearchHit> = emptyList()
     private var searchMessage: String? = null
@@ -1557,6 +1559,11 @@ class PlayerStore internal constructor(
                 preferences.setAlwaysOnTop(onTop)
             }
             is PlayerCommand.SearchSubtitles -> if (info.subtitleSearch) searchSubtitles(command)
+            is PlayerCommand.SetSearchSdhOnly -> if (info.subtitleSearch) update {
+                searchDebounce?.cancel()
+                searchSdhOnly = command.enabled
+                runSearch()
+            }
             is PlayerCommand.DownloadSubtitle -> if (info.subtitleSearch) downloadSubtitle(command.key)
             PlayerCommand.ExtendSleepTimer -> update { sleep.extend() }
         }
@@ -1580,6 +1587,7 @@ class PlayerStore internal constructor(
         searchDebounce?.cancel()
         searchLanguage = SubtitleSearch.language(storedSearchLanguage, T.locale)
         searchTitle = null
+        searchSdhOnly = null
         searchHits = emptyList()
         runSearch()
     }
@@ -1612,12 +1620,13 @@ class PlayerStore internal constructor(
     private fun runSearch() {
         val language = searchLanguage ?: return
         val title = searchTitle
+        val sdhOnly = searchSdhOnly
         searching = true
         searchMessage = null
         searchJob?.cancel()
         searchJob = scope.launch {
             val hits = try {
-                session.searchSubtitles(language, title)
+                session.searchSubtitles(language, title, sdhOnly)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1696,6 +1705,7 @@ class PlayerStore internal constructor(
     private fun subtitleSearchState(locale: String): SubtitleSearchState? {
         if (!info.subtitleSearch || info.live) return null
         val code = searchLanguage ?: SubtitleSearch.language(storedSearchLanguage, locale)
+        val sdhOnly = searchSdhOnly ?: session.searchesSdhOnly
         return SubtitleSearchState(
             language = SubtitleSearch.name(code, locale),
             languageCode = code,
@@ -1706,6 +1716,12 @@ class PlayerStore internal constructor(
             downloading = downloadingSubtitle,
             message = searchMessage,
             item = info.item?.globalKey,
+            sdhOnly = OptionChoice(
+                T.accountPreferences.subtitleAccessibilityOptions.onlySdh,
+                detail = null,
+                selected = sdhOnly,
+                PlayerCommand.SetSearchSdhOnly(!sdhOnly),
+            ),
         )
     }
 

@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** The subtitle search of a video playing from a Plex server. */
 class PlexSubtitleSearchTest {
@@ -66,6 +68,20 @@ class PlexSubtitleSearchTest {
         with(rig()) {
             search(this@runTest)
             assertEquals("0" to "0", searches.single().let { it["hearingImpaired"] to it["forced"] })
+        }
+    }
+
+    @Test
+    fun theViewersSdhChoiceGoesBeforeTheAccounts() = runTest {
+        with(rig()) {
+            search(this@runTest)
+            session.searchSubtitles("en", null, sdhOnly = true)
+            assertFalse(session.searchesSdhOnly)
+            profile = AccountPreferences(subtitleAccessibility = SubtitleAccessibilityPreference.ONLY_SDH)
+            assertTrue(session.searchesSdhOnly)
+            session.searchSubtitles("en", null)
+            session.searchSubtitles("en", null, sdhOnly = false)
+            assertEquals(listOf("0", "2", "2", "1"), searches.map { it["hearingImpaired"] }, "turned off, SDH subtitles still come first")
         }
     }
 

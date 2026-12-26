@@ -366,6 +366,9 @@ sealed interface PlayerCommand {
      */
     data class SearchSubtitles(val language: String, val title: String?, val now: Boolean = false) : PlayerCommand
 
+    /** Have the subtitle search list SDH subtitles only, or not, until its sheet opens again; it searches at once. */
+    data class SetSearchSdhOnly(val enabled: Boolean) : PlayerCommand
+
     /** Download the search's result [key] to the server and switch to it once the server lists it. */
     data class DownloadSubtitle(val key: String) : PlayerCommand
 
@@ -529,6 +532,7 @@ private val PlayerCommand.kind: CommandKind
         is PlayerCommand.SelectSourceTrack,
         PlayerCommand.ForceTranscode,
         is PlayerCommand.SearchSubtitles,
+        is PlayerCommand.SetSearchSdhOnly,
         is PlayerCommand.DownloadSubtitle,
         PlayerCommand.ToggleRotationLock,
         PlayerCommand.ToggleAlwaysOnTop,

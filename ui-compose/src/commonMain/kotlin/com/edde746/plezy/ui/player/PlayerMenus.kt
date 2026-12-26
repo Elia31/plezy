@@ -682,7 +682,7 @@ private fun OptionAction(icon: ImageVector, label: String, onClick: () -> Unit, 
 
 /** A switch: its icon and label, and the switch (marked when [adjustedProbe] is set); the whole row flips it. */
 @Composable
-private fun OptionSwitch(
+internal fun OptionSwitch(
     icon: ImageVector,
     label: String,
     on: Boolean,

@@ -258,6 +258,10 @@ private struct SubtitleSearchForm: View {
                         }
                     }
                     .accessibilityIdentifier("player.search.language")
+                    if let sdhOnly = search.sdhOnly {
+                        Toggle(sdhOnly.label, isOn: Binding(get: { sdhOnly.selected }, set: { _ in store.dispatch(command: sdhOnly.command) }))
+                            .accessibilityIdentifier("player.search.sdh")
+                    }
                     TextField(T.shared.videoControls.searchSubtitles, text: titleBinding)
                         .onSubmit { send(now: true) }
                         .accessibilityIdentifier("player.search.title")

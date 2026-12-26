@@ -104,9 +104,13 @@ interface PlayerSession {
 
     /**
      * The server's subtitle providers' subtitles in [language] (ISO 639-1) for [title] (null: the video's), which may
-     * also be a release's or a subtitle file's name or a link to its OpenSubtitles page.
+     * also be a release's or a subtitle file's name or a link to its OpenSubtitles page. [sdhOnly] lists SDH subtitles
+     * only, or not only them; null goes by the account's preference ([searchesSdhOnly]).
      */
-    suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit>
+    suspend fun searchSubtitles(language: String, title: String?, sdhOnly: Boolean? = null): List<SubtitleSearchHit>
+
+    /** The account's preference has a subtitle search list SDH subtitles only. */
+    val searchesSdhOnly: Boolean get() = false
 
     /** Has the server download the search's subtitle [key] and switches to it once the server lists it. */
     suspend fun downloadSubtitle(key: String): SubtitleDownloadOutcome

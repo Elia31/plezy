@@ -25,6 +25,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaMarker
 import com.edde746.plezy.model.MediaVersionPreference
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.SubtitleAccessibilityPreference
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.playback.PlaybackFailure
@@ -1310,17 +1311,25 @@ class PlaybackSession(
     /** What the last subtitle search found, and for which item (its global key), however often that loads anew. */
     private var foundSubtitles: Pair<String, List<PlexSubtitleSearchResult>>? = null
 
-    override suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit> {
+    override val searchesSdhOnly: Boolean get() = env.profile()?.subtitleAccessibility == SubtitleAccessibilityPreference.ONLY_SDH
+
+    override suspend fun searchSubtitles(language: String, title: String?, sdhOnly: Boolean?): List<SubtitleSearchHit> {
         val playing = current ?: return emptyList()
         val plex = playing.backend as? PlexClient ?: error("subtitle search is Plex's")
         val preferences = env.profile()
+        val accessibility = when {
+            sdhOnly == true -> SubtitleAccessibilityPreference.ONLY_SDH
+            // An account that has SDH only still gets them first.
+            sdhOnly == false && searchesSdhOnly -> SubtitleAccessibilityPreference.PREFER_SDH
+            else -> preferences?.subtitleAccessibility
+        }
         val query = SubtitleSearchQuery.parse(title.orEmpty())
         val results = query.searchWith { name ->
             plex.searchSubtitles(
                 playing.item.id,
                 language,
                 name,
-                accessibility = query.accessibility(preferences?.subtitleAccessibility),
+                accessibility = query.accessibility(accessibility),
                 forced = preferences?.forcedSubtitles ?: ForcedSubtitlePreference.PREFER_NON_FORCED,
             )
         }
