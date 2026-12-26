@@ -68,4 +68,17 @@ class PlexSubtitleSearchTest {
             assertEquals("0" to "0", searches.single().let { it["hearingImpaired"] to it["forced"] })
         }
     }
+
+    @Test
+    fun sdhAndForcedSubtitlesSaySo() = runTest {
+        val found = """{"key":"/sub/1","title":"Movie.2024","codec":"srt","providerTitle":"OpenSubtitles"},
+            {"key":"/sub/2","title":"Movie.2024","codec":"srt","providerTitle":"OpenSubtitles","hearingImpaired":true},
+            {"key":"/sub/3","title":"Movie.2024","codec":"srt","providerTitle":"OpenSubtitles","forced":true}"""
+        with(rig { found }) {
+            assertEquals(
+                listOf("OpenSubtitles · SRT", "OpenSubtitles · SRT · SDH", "OpenSubtitles · SRT · Forced"),
+                search(this@runTest).map { it.detail },
+            )
+        }
+    }
 }
