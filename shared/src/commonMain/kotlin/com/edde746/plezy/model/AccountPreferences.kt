@@ -24,8 +24,8 @@ enum class SubtitlePlaybackMode {
 }
 
 /**
- * Backend-neutral subset of a server-stored user profile used for auto-track selection. Language strings are
- * server-shaped (Plex may return 639-2/B like `fre`, Jellyfin 639-2/T like `fra`).
+ * Backend-neutral subset of a server-stored user profile used for auto-track selection and subtitle searches. Language
+ * strings are server-shaped (Plex may return 639-2/B like `fre`, Jellyfin 639-2/T like `fra`).
  */
 interface MediaServerUserProfile {
     /** Whether the player should auto-pick an audio track by language; false keeps the file's default track. */
@@ -37,6 +37,12 @@ interface MediaServerUserProfile {
 
     /** Server-side subtitle mode when the backend leaves auto-selection to the client (MediaBrowser). */
     val subtitleMode: SubtitlePlaybackMode? get() = null
+
+    /** SDH handling of subtitle searches (Plex), which each search has to name: the server never looks it up. */
+    val subtitleAccessibility: SubtitleAccessibilityPreference? get() = null
+
+    /** Forced-subtitle handling of subtitle searches (Plex), named by each search as [subtitleAccessibility] is. */
+    val forcedSubtitles: ForcedSubtitlePreference? get() = null
 }
 
 /** Value shape of an [AccountPreferenceKey]. */
@@ -152,8 +158,8 @@ data class AccountPreferences(
     val displayCollectionsView: Boolean? = null,
     val watchedIndicator: WatchedIndicatorScope? = null,
     val mediaReviewsVisibility: MediaReviewsVisibility? = null,
-    val subtitleAccessibility: SubtitleAccessibilityPreference? = null,
-    val forcedSubtitles: ForcedSubtitlePreference? = null,
+    override val subtitleAccessibility: SubtitleAccessibilityPreference? = null,
+    override val forcedSubtitles: ForcedSubtitlePreference? = null,
     val rewatchingInNextUp: Boolean? = null,
 ) : MediaServerUserProfile {
     /** Preferred audio language narrowed to ISO 639-1 for pickers. */

@@ -14,9 +14,11 @@ import com.edde746.plezy.backend.TranscodeFallbackReason
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.jellyfin.VideoCodecSupport
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.ForcedSubtitlePreference
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaSubtitleTrack
+import com.edde746.plezy.model.SubtitleAccessibilityPreference
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
@@ -1089,6 +1091,22 @@ class PlexClientPlaybackTest {
             ),
             results.single(),
         )
+    }
+
+    @Test
+    fun `searchSubtitles names the SDH and forced handling asked for`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ requests += it; jsonResponse("{}") })
+
+        client.searchSubtitles(
+            "item-1",
+            language = "en",
+            accessibility = SubtitleAccessibilityPreference.ONLY_SDH,
+            forced = ForcedSubtitlePreference.ONLY_NON_FORCED,
+        )
+
+        assertEquals("2", requests.single().query("hearingImpaired"))
+        assertEquals("3", requests.single().query("forced"))
     }
 
     @Test

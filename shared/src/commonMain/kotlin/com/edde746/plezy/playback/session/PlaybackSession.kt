@@ -18,12 +18,14 @@ import com.edde746.plezy.format.isTranscodableSubtitleCodec
 import com.edde746.plezy.input.VideoClickAction
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.ForcedSubtitlePreference
 import com.edde746.plezy.model.MediaFileInfo
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaMarker
 import com.edde746.plezy.model.MediaVersionPreference
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.SubtitleAccessibilityPreference
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.playback.PlaybackFailure
@@ -1335,7 +1337,14 @@ class PlaybackSession(
     override suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit> {
         val playing = current ?: return emptyList()
         val plex = playing.backend as? PlexClient ?: error("subtitle search is Plex's")
-        val results = plex.searchSubtitles(playing.item.id, language, title)
+        val preferences = env.profile()
+        val results = plex.searchSubtitles(
+            playing.item.id,
+            language,
+            title,
+            accessibility = preferences?.subtitleAccessibility ?: SubtitleAccessibilityPreference.PREFER_NON_SDH,
+            forced = preferences?.forcedSubtitles ?: ForcedSubtitlePreference.PREFER_NON_FORCED,
+        )
         foundSubtitles = playing.item.globalKey to results
         return results.map { r ->
             SubtitleSearchHit(r.key, r.title ?: r.language ?: r.key, listOfNotNull(r.providerTitle, r.codec?.uppercase()).joinToString(" · ").ifEmpty { null })
