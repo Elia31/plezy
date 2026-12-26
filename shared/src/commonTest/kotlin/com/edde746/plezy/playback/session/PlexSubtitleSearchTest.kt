@@ -81,4 +81,14 @@ class PlexSubtitleSearchTest {
             )
         }
     }
+
+    @Test
+    fun aPastedLinkFindsItsSubtitleAmongTheItems() = runTest {
+        val ofItem = """{"key":"/sub/1","title":"Movie.2024.HDTS"},{"key":"/sub/2","title":"Movie.2024.1080p.WEB-DL-FLUX"}"""
+        with(rig { title -> if (title == null) ofItem else "" }) {
+            val hits = search(this@runTest, "https://www.opensubtitles.com/en/subtitles/9985693-movie-2024-1080p-web-dl-flux")
+            assertEquals(listOf("/sub/2", "/sub/1"), hits.map { it.key })
+            assertEquals(listOf("movie 2024 1080p web dl flux", null), searches.map { it["title"] })
+        }
+    }
 }

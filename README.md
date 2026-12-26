@@ -137,7 +137,7 @@ sudo moss pad plezy
 - Direct play, or transcode presets from 240p/320 kbps to 1080p/20 Mbps
 - Multi-version switching with per-version file details
 - Full ASS/SSA subtitles with customizable styling
-- Online subtitle search & download[^plex]
+- Online subtitle search & download by title, release name, or OpenSubtitles link[^plex]
 - Audio & subtitle choices remembered per title, or follow the server's per-episode selections
 - Progress sync and resume
 - Auto-play next episode with skip intro / skip credits

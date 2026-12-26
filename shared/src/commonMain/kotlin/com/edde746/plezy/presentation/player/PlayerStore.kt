@@ -37,6 +37,7 @@ import com.edde746.plezy.playback.session.playNextRetryPresentation
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
 import com.edde746.plezy.playback.session.SubtitleSearchHit
+import com.edde746.plezy.playback.tracks.SubtitleSearchQuery
 import com.edde746.plezy.presentation.watch.PlayerWatchUi
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
@@ -1631,16 +1632,19 @@ class PlayerStore internal constructor(
 
     /**
      * A new language is kept and searched at once, as is a submitted title ([PlayerCommand.SearchSubtitles.now]); an
-     * edit of the title searches once it rests for [SEARCH_DEBOUNCE].
+     * edit of the title searches once it rests for [SEARCH_DEBOUNCE]. A link put there that names its subtitle's
+     * language is searched in it until another is picked; that one isn't kept.
      */
     private fun searchSubtitles(command: PlayerCommand.SearchSubtitles) = update {
-        val language = SubtitleSearch.code(command.language) ?: return@update
+        val title = command.title?.trim()?.takeIf { it.isNotEmpty() }
+        val linked = title?.takeIf { it != searchTitle }?.let { SubtitleSearch.code(SubtitleSearchQuery.parse(it).language) }
+        val language = linked ?: SubtitleSearch.code(command.language) ?: return@update
         searchDebounce?.cancel()
-        searchTitle = command.title?.trim()?.takeIf { it.isNotEmpty() }
+        searchTitle = title
         when {
             language != searchLanguage -> {
                 searchLanguage = language
-                preferences.setSubtitleSearchLanguage(language)
+                if (linked == null) preferences.setSubtitleSearchLanguage(language)
                 runSearch()
             }
             command.now -> runSearch()

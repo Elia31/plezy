@@ -107,6 +107,21 @@ class SubtitleSearchTest {
     }
 
     @Test
+    fun aPastedLinkIsSearchedInItsLanguageUntilAnotherIsPicked() = playerTest {
+        searchable()
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        val link = "https://www.opensubtitles.org/en/subtitles/9985693/dune-part-two-pb"
+        dispatch(PlayerCommand.SearchSubtitles("en", link))
+        assertEquals("search pt-BR $link", session.actions.last(), "OpenSubtitles' pb is Brazilian Portuguese")
+        assertEquals("pt-BR", state.subtitleSearch?.languageCode)
+        assertNull(preferences.choices.value.subtitleSearchLanguage, "the viewer picked none to keep")
+
+        dispatch(PlayerCommand.SearchSubtitles("fr", link, now = true))
+        assertEquals("search fr $link", session.actions.last())
+        assertEquals("fr", preferences.choices.value.subtitleSearchLanguage)
+    }
+
+    @Test
     fun aFailedSearchSaysWhy() = playerTest {
         searchable()
         session.searchFailure = IllegalStateException("HTTP 500")
