@@ -6,7 +6,7 @@
 // release build (R8, the same rules) with src/debug's extras and manifest: what the harness runs on to check
 // minified code.
 //
-// The test builds (debug, harness) install as com.edde746.plezy.dev, "Plezy Dev" in the launcher, beside the
+// The test builds (debug, harness) install as com.edde746.plezy.dev, "Plezy Dev" (harness: "Plezy") in the launcher, beside the
 // release build's com.edde746.plezy: a device keeps its owner's release app and its data through every harness run.
 // The device test harness installs, stops, clears and uninstalls only that package.
 //
@@ -124,7 +124,8 @@ android {
             // A test build: debug-signed even where the upload keystore is configured, with debug's package and label.
             signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".dev"
-            manifestPlaceholders["appLabel"] = "Plezy Dev"
+            // This fork's own build: named as the app it stands in for.
+            manifestPlaceholders["appLabel"] = "Plezy"
             ndk { debugSymbolLevel = "NONE" }
             matchingFallbacks += "release"
             // The test APK that instruments it is neither shrunk nor renamed (it takes the app's R8 mapping).
