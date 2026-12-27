@@ -1,6 +1,7 @@
 package com.edde746.plezy
 
 import android.content.Context
+import android.content.res.Configuration
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.playback.mpv.MpvLog
 import com.edde746.plezy.playback.mpv.MpvStartup
@@ -41,7 +42,7 @@ class PlezyMpvEngine private constructor(
         subtitleFonts: AndroidSubtitleFonts?,
         extraOptions: Map<String, String>,
         events: MpvEngineEvents,
-    ) : this(MpvPlayerEngine(context, engineOptions(settings, tv, subtitleFonts, extraOptions, diagnosed(events, diagnostics))), diagnostics)
+    ) : this(MpvPlayerEngine(context, engineOptions(subtitlesByScreen(settings, tv, context.resources.configuration), tv, subtitleFonts, extraOptions, diagnosed(events, diagnostics))), diagnostics)
 
     override fun setListener(listener: PlayerEngineListener?) {
         mpv.setListener(
@@ -75,6 +76,19 @@ class PlezyMpvEngine private constructor(
                 events.onAudioState(state)
             }
         }
+
+        /**
+         * [settings] with text subtitles sized by the screen where the player opens on a tablet lying on its side, as on
+         * a TV. Elsewhere off a TV the library sizes them by the picture, which suits an upright phone; a film's picture
+         * is a third lower than a tablet's screen, and so were its subtitles. The line goes before the viewer's own
+         * mpv.conf, whose lines win.
+         */
+        internal fun subtitlesByScreen(settings: DeviceSettings, tv: Boolean, screen: Configuration): DeviceSettings {
+            val tablet = !tv && screen.smallestScreenWidthDp >= TABLET_WIDTH_DP && screen.orientation == Configuration.ORIENTATION_LANDSCAPE
+            return if (tablet) settings.copy(mpvConfigText = "sub-scale-with-window=yes\n" + settings.mpvConfigText) else settings
+        }
+
+        private const val TABLET_WIDTH_DP = 600
 
         private fun engineOptions(
             settings: DeviceSettings,
