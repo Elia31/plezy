@@ -44,6 +44,17 @@ internal object TrackLabels {
         return line(label, own, listOfNotNull(title?.let(::isolate)) + flags(track))
     }
 
+    /**
+     * What a message calls a [track] just downloaded: its title where that starts with the language ("English SDH", as a
+     * Plex server names it), else its [name], and the [release] picked, unless the title says it already.
+     */
+    fun downloaded(track: Track, tracks: List<Track>, release: String?, locale: String): String {
+        val language = naming(track, index(track, tracks), locale).first
+        val title = track.title?.trim().orEmpty()
+        val named = if (title.length > language.length && title.startsWith(language, ignoreCase = true)) isolate(title) else name(track, tracks, locale)
+        return listOfNotNull(named, release?.takeIf { it !in title }?.let(::isolate)).joinToString(SEPARATOR)
+    }
+
     private fun index(track: Track, tracks: List<Track>): Int =
         tracks.filter { it.kind == track.kind }.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
 

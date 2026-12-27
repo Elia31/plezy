@@ -2,6 +2,7 @@ package com.edde746.plezy.ui.player
 
 import com.edde746.plezy.ui.components.ArtworkPlaceholder
 import com.edde746.plezy.presentation.browse.PlaceholderKind
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -46,7 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -98,6 +103,24 @@ internal fun SheetMessage(text: String, modifier: Modifier = Modifier) {
         color = PlezyColors.OnVideoMuted,
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
     )
+}
+
+/** Why the result above it wasn't downloaded or isn't shown, scrolled into view as it appears. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FailedDownload(text: String) {
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(text) { view.bringIntoView() }
+    Row(
+        Modifier.bringIntoViewRequester(view).layoutProbe("player.search.message").fillMaxWidth()
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(PlezyIcons.ErrorOutline, contentDescription = null, Modifier.size(20.dp), tint = PlezyColors.Error)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.OnVideo)
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -387,7 +410,7 @@ internal fun FileInfoSheet(info: FileInfoState?, initial: FocusRequester, modifi
  * ([SubtitleSearchState.sdhOnly]), the title searched (each edit goes to the store, which
  * searches once typing pauses; Search on the keyboard searches at once; on TV the keyboard waits for Select and the
  * arrows leave the field), then a spinner while it searches, the results (each downloads on a pick; while one downloads
- * its row spins and the others wait) and the outcome or failure.
+ * its row spins and the others wait) and the outcome or failure, a failed download's right under its result.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -458,8 +481,9 @@ internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusReq
                         { Icon(PlezyIcons.Download, contentDescription = null, Modifier.size(20.dp)) }
                     },
                 )
+                search.message?.takeIf { search.failed == result.key }?.let { FailedDownload(it) }
             }
         }
-        search.message?.let { SheetMessage(it, Modifier.layoutProbe("player.search.message")) }
+        search.message?.takeIf { search.failed == null }?.let { SheetMessage(it, Modifier.layoutProbe("player.search.message")) }
     }
 }

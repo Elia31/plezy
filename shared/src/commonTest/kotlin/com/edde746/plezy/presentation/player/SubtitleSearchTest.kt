@@ -7,6 +7,8 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
 import com.edde746.plezy.playback.session.SubtitleSearchHit
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,6 +17,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** The marks around a file's own words in a line of the app's. */
+private const val ISOLATES = "\u2066\u2067\u2068\u2069"
 
 class SubtitleSearchTest {
     @Test
@@ -176,6 +182,7 @@ class SubtitleSearchTest {
             session.downloadOutcome = outcome
             dispatch(PlayerCommand.DownloadSubtitle("k1"))
             assertEquals(text, state.subtitleSearch?.message)
+            assertEquals("k1", state.subtitleSearch?.failed, "the message is about the result picked")
             assertEquals(PlayerMenu.SUBTITLE_SEARCH, state.menu)
             assertNull(state.subtitleSearch?.downloading)
         }
@@ -184,9 +191,56 @@ class SubtitleSearchTest {
         assertEquals(T.videoControls.subtitleDownloadFailed, state.subtitleSearch?.message)
 
         session.downloadFailure = null
+        dispatch(PlayerCommand.SearchSubtitles("en", null, now = true))
+        assertNull(state.subtitleSearch?.message)
+        assertNull(state.subtitleSearch?.failed, "a new search leaves the failure behind")
+
         session.downloadOutcome = SubtitleDownloadOutcome.APPLIED
         dispatch(PlayerCommand.DownloadSubtitle("k1"))
         assertNull(state.menu)
+        assertNull(state.subtitleSearch?.message)
+    }
+
+    /** The file loads anew for the subtitle: the toast that names it waits for the picture and stays to be read. */
+    @Test
+    fun aDownloadedSubtitleIsNamedOnceTheVideoPlaysWithIt() = playerTest {
+        searchable()
+        val before = Track(1, TrackKind.SUBTITLE, "German", "de", "subrip", selected = true, external = true)
+        val downloaded = Track(2, TrackKind.SUBTITLE, "English SDH", "en", "subrip", selected = true, external = true)
+        engineState { it.copy(loadId = 1, tracks = listOf(before), playbackRestarts = 1) }
+        session.searchHits = listOf(SubtitleSearchHit("k1", "Movie.2024.WEB-DL-GRP", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        assertNull(state.menu)
+        assertNull(state.osd, "the subtitle shown before, downloaded too, is another one")
+
+        engineState { it.copy(loadId = 2, loaded = false, tracks = emptyList(), playbackRestarts = 0) }
+        advance(40.seconds)
+        assertNull(state.osd, "a slow server: nothing to say while it loads")
+        engineState { it.copy(loaded = true, tracks = listOf(before.copy(selected = false), downloaded)) }
+        assertNull(state.osd, "no picture yet")
+        engineState { it.copy(playbackRestarts = 1, buffering = true) }
+        assertNull(state.osd, "still buffering")
+        engineState { it.copy(buffering = false) }
+        val said = assertNotNull(state.osd)
+        assertEquals("Subtitles on: English SDH · Movie.2024.WEB-DL-GRP", said.filterNot { it in ISOLATES })
+        assertEquals(OsdIcon.SUBTITLES, state.osdIcon)
+        advance(3.seconds)
+        assertEquals(said, state.osd, "long enough to read")
+        advance(2.seconds)
+        assertNull(state.osd)
+    }
+
+    /** One the server burns into a transcode is no track of the engine's: the toast says that it is there. */
+    @Test
+    fun aSubtitleTheEngineListsNoTrackForIsStillConfirmed() = playerTest {
+        searchable()
+        session.searchHits = listOf(SubtitleSearchHit("k1", "a.srt", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        engineState { it.copy(loadId = it.loadId + 1, playbackRestarts = 1) }
+        assertNull(state.osd)
+        advance(3.seconds)
         assertEquals(T.videoControls.subtitleDownloaded, state.osd)
     }
 
@@ -242,6 +296,8 @@ class SubtitleSearchTest {
 
         dispatch(PlayerCommand.DownloadSubtitle("b"))
         assertNull(state.menu, "the later search's subtitle downloads and shows")
+        engineState { it.copy(loadId = it.loadId + 1, playbackRestarts = 1) }
+        advance(3.seconds)
         assertEquals(T.videoControls.subtitleDownloaded, state.osd)
     }
 }

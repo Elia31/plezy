@@ -242,6 +242,8 @@ class PlayerStore internal constructor(
     private var searching = false
     private var searchHits: List<SubtitleSearchHit> = emptyList()
     private var searchMessage: String? = null
+    /** The result [searchMessage] is about, one whose download failed; null when it is about the search. */
+    private var failedSubtitle: String? = null
     /** The result downloading: one at a time. */
     private var downloadingSubtitle: String? = null
     private var downloadJob: Job? = null
@@ -1623,6 +1625,7 @@ class PlayerStore internal constructor(
         val sdhOnly = searchSdhOnly
         searching = true
         searchMessage = null
+        failedSubtitle = null
         searchJob?.cancel()
         searchJob = scope.launch {
             val hits = try {
@@ -1647,12 +1650,16 @@ class PlayerStore internal constructor(
     }
 
     /**
-     * Downloads result [key], one at a time; the outcome is the sheet's message, and a subtitle that shows closes the
-     * sheet with it as the toast.
+     * Downloads result [key], one at a time. A subtitle that shows closes the sheet, and a toast names it once the video
+     * plays on with it ([confirmSubtitle]); any other outcome is the sheet's message, about that result.
      */
     private fun downloadSubtitle(key: String) = update {
         if (downloadingSubtitle != null) return@update
         downloadingSubtitle = key
+        searchMessage = null
+        failedSubtitle = null
+        val release = searchHits.firstOrNull { it.key == key }?.label
+        val replaced = session.engineState.value.loadId
         downloadJob = scope.launch {
             val outcome = try {
                 session.downloadSubtitle(key)
@@ -1664,19 +1671,40 @@ class PlayerStore internal constructor(
             }
             update {
                 downloadingSubtitle = null
-                val text = when (outcome) {
-                    SubtitleDownloadOutcome.APPLIED -> T.videoControls.subtitleDownloaded
+                searchMessage = when (outcome) {
+                    SubtitleDownloadOutcome.APPLIED -> null
                     SubtitleDownloadOutcome.NOT_APPLIED -> T.videoControls.subtitleDownloadedNotApplied
                     SubtitleDownloadOutcome.TIMED_OUT -> T.videoControls.subtitleDownloadTimedOut
                     null -> T.videoControls.subtitleDownloadFailed
                 }
-                searchMessage = text
                 if (outcome == SubtitleDownloadOutcome.APPLIED) {
                     forgetHiddenSubtitle()
                     closePage(PlayerMenu.SUBTITLE_SEARCH)
-                    showOsd(text, OsdIcon.SUBTITLES)
+                } else {
+                    failedSubtitle = key
                 }
             }
+            if (outcome == SubtitleDownloadOutcome.APPLIED) confirmSubtitle(release, replaced)
+        }
+    }
+
+    /**
+     * Names the downloaded subtitle, [release], as the video plays with it. The file loads anew for it, and a toast
+     * during that would be gone before the picture is back, so it waits for the first frame of the load after
+     * [replaced], however slowly that comes within [SUBTITLE_RELOADS_WITHIN]. A subtitle the server burns in is no track
+     * of the engine's: where the video plays for [SUBTITLE_LISTED_WITHIN] without one, the toast says that the download
+     * is done.
+     */
+    private suspend fun confirmSubtitle(release: String?, replaced: Long) {
+        fun shown(state: EngineState) = state.tracks.firstOrNull { it.kind == TrackKind.SUBTITLE && it.selected && it.external }
+        withTimeoutOrNull(SUBTITLE_RELOADS_WITHIN) {
+            session.engineState.first { it.loadId != replaced && it.loaded && !it.buffering && it.playbackRestarts > 0 }
+        } ?: return
+        val playing = withTimeoutOrNull(SUBTITLE_LISTED_WITHIN) { session.engineState.first { shown(it) != null } }
+        val track = playing?.let(::shown)
+        update {
+            val text = if (track == null) T.videoControls.subtitleDownloaded else T.player.osd.subtitleActive(TrackLabels.downloaded(track, playing.tracks, release, T.locale))
+            showOsd(text, OsdIcon.SUBTITLES, SUBTITLE_TOAST)
         }
     }
 
@@ -1715,6 +1743,7 @@ class PlayerStore internal constructor(
             results = searchHits.map { SubtitleResult(it.key, it.label, it.detail, PlayerCommand.DownloadSubtitle(it.key)) },
             downloading = downloadingSubtitle,
             message = searchMessage,
+            failed = failedSubtitle,
             item = info.item?.globalKey,
             sdhOnly = OptionChoice(
                 T.accountPreferences.subtitleAccessibilityOptions.onlySdh,
@@ -2552,11 +2581,11 @@ class PlayerStore internal constructor(
         dismissSkipBadge()
     }
 
-    private fun showOsd(text: String, icon: OsdIcon? = null) {
+    private fun showOsd(text: String, icon: OsdIcon? = null, duration: Duration = config.osdDuration) {
         osd = text
         osdIcon = icon
         level = null
-        hideOsdLater()
+        hideOsdLater(duration)
     }
 
     /** [kind] at [fraction], as an edge swipe leaves it. */
@@ -2672,10 +2701,10 @@ class PlayerStore internal constructor(
         else -> execute(PlayerCommand.HoldSpeed)
     }
 
-    private fun hideOsdLater() {
+    private fun hideOsdLater(duration: Duration = config.osdDuration) {
         osdJob?.cancel()
         osdJob = scope.launch {
-            delay(config.osdDuration)
+            delay(duration)
             update {
                 osd = null
                 osdIcon = null
@@ -3531,6 +3560,13 @@ class PlayerStore internal constructor(
 
         /** The seek badge shows this long after the last seek it counts. */
         val SKIP_BADGE = 1200.milliseconds
+
+        /** The toast naming a downloaded subtitle: long enough to read a release's name. */
+        val SUBTITLE_TOAST = 4.seconds
+
+        /** How long a downloaded subtitle's toast waits for the video to play again, and then for the engine to list it. */
+        val SUBTITLE_RELOADS_WITHIN = 60.seconds
+        val SUBTITLE_LISTED_WITHIN = 3.seconds
 
         /** The volume shortcuts' step, in points. */
         const val SHORTCUT_VOLUME_STEP = 10.0

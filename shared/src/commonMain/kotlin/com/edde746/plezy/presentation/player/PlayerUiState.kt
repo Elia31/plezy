@@ -311,8 +311,8 @@ data class QueueItem(
  * The subtitle search sheet: the [language] searched (its name, [languageCode] ISO 639-1; [languages] the choices),
  * the [title] searched, [searching] while a search runs, the [results] once one answered (each with the command that
  * downloads it), [downloading] the result being downloaded (one at a time), [message] the outcome or the failure to
- * show ("No subtitles found", "Search failed: …", "Subtitle downloaded"). [item] is the video searched for: another
- * one starts the title's field over. [sdhOnly] is the switch that lists SDH subtitles only, on while
+ * show ("No subtitles found", "Search failed: …"), about the result [failed] when its download failed. [item] is the
+ * video searched for: another one starts the title's field over. [sdhOnly] is the switch that lists SDH subtitles only, on while
  * [OptionChoice.selected], its command flipping it; null for a search that can't.
  */
 data class SubtitleSearchState(
@@ -326,6 +326,7 @@ data class SubtitleSearchState(
     val message: String?,
     val item: String? = null,
     val sdhOnly: OptionChoice? = null,
+    val failed: String? = null,
 )
 
 /** One subtitle a provider has: [label] its file name, [detail] the provider, rating and flags (forced, SDH). */

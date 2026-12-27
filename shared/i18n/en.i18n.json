@@ -2802,6 +2802,7 @@
       "subtitleDelay": "Subtitle delay ${delay}",
       "audioDelay": "Audio delay ${delay}",
       "audioTrack": "Audio: ${track}",
+      "subtitleActive": "Subtitles on: ${track}",
       "subtitleTrack": "Subtitles: ${track}",
       "subtitlesOff": "Subtitles off",
       "chapter": "Chapter: ${title}",

@@ -1,6 +1,8 @@
 package com.edde746.plezy.ui.player
 
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -387,6 +389,20 @@ class PlayerSheetsTest {
         onNodeWithText(vc.subtitleDownloaded).assertExists()
         state.value = search(searching = true)
         onNode(row("Dune.2021.srt")).assertDoesNotExist()
+    }
+
+    /** A failed download says why right under the result picked, in view also far down a long list. */
+    @Test
+    fun aFailedDownloadSaysWhyUnderItsResult() = runComposeUiTest {
+        val results = List(14) { SubtitleResult("k$it", "Dune.$it.srt", "OpenSubtitles", PlayerCommand.DownloadSubtitle("k$it")) }
+        val state = mutableStateOf(search(results))
+        player(FormFactor.HANDHELD, onCommand = { commands += it }) { testPlayerState(menu = PlayerMenu.SUBTITLE_SEARCH).copy(subtitleSearch = state.value) }
+        onNode(row("Dune.12.srt")).performScrollTo()
+        state.value = search(results, message = vc.subtitleDownloadFailed).copy(failed = "k12")
+        waitForIdle()
+        val message = onNodeWithText(vc.subtitleDownloadFailed).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(message.top >= onNode(row("Dune.12.srt")).getUnclippedBoundsInRoot().bottom - 1.dp, "under its result: $message")
+        assertTrue(message.bottom <= onNode(row("Dune.13.srt")).getUnclippedBoundsInRoot().top + 1.dp, "above the next one: $message")
     }
 
     // Chapters and queue

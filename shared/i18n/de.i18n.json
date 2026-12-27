@@ -2805,6 +2805,7 @@
       "subtitleDelay": "Untertitelversatz ${delay}",
       "audioDelay": "Audioversatz ${delay}",
       "audioTrack": "Audio: ${track}",
+      "subtitleActive": "Untertitel aktiv: ${track}",
       "subtitleTrack": "Untertitel: ${track}",
       "subtitlesOff": "Untertitel aus",
       "chapter": "Kapitel: ${title}",
