@@ -107,6 +107,10 @@ data class MediaSubtitleTrack(
     val key: String? = null,
     val external: Boolean = false,
     val usesExternalDelivery: Boolean = false,
+    /** The provider a Plex server downloaded this subtitle from ("OpenSubtitles"); its [title] is then the file's name. */
+    val provider: String? = null,
+    /** That provider's own key of the subtitle: the same on the search result it was picked from. */
+    val sourceKey: String? = null,
 ) {
     val label: TrackLabel get() = labelForIndex(fallbackLabelIndex(index, id))
 

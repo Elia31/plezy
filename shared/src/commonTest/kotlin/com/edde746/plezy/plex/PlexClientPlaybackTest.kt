@@ -1095,9 +1095,10 @@ class PlexClientPlaybackTest {
     @Test
     fun `downloadSubtitle puts the chosen result on the item`() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val client = testPlexClient({ requests += it; jsonResponse("", 200) })
+        val client = testPlexClient({ requests += it; respond("", HttpStatusCode.OK, headersOf("X-Plex-Activity", "a-1")) })
 
-        assertTrue(client.downloadSubtitle("42", key = "/sub/7", codec = "srt", language = "en", hearingImpaired = true, forced = false, providerTitle = "OS"))
+        val download = client.downloadSubtitle("42", key = "/sub/7", codec = "srt", language = "en", hearingImpaired = true, forced = false, providerTitle = "OS")
+        assertEquals("a-1", assertNotNull(download).activity)
 
         val put = requests.single()
         assertEquals(HttpMethod.Put, put.method)

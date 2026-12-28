@@ -849,6 +849,7 @@
     "subtitleDownloaded": "Untertitel heruntergeladen",
     "subtitleDownloadedNotApplied": "Der Untertitel wurde heruntergeladen, konnte aber nicht ausgewählt werden",
     "subtitleDownloadFailed": "Untertitel konnte nicht heruntergeladen werden",
+    "subtitleDownloadRefused": "Dein Server konnte diesen Untertitel nicht laden (Fehler ${code}). Nimm einen anderen oder versuche es später noch einmal",
     "subtitleDownloadTimedOut": "Der Untertitel ist nicht rechtzeitig erschienen. Der Download ist möglicherweise fehlgeschlagen",
     "subtitleTrack": "Spur ${n}",
     "subtitleFile": "Untertitel ${name}",

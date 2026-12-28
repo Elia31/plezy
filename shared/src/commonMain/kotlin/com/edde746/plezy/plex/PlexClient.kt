@@ -66,6 +66,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -262,6 +263,9 @@ class PlexClient internal constructor(
      * older. Read and written on [requests].
      */
     internal val storedSubtitlePicks = HashMap<Int, Int>()
+
+    /** The last subtitle download the server announced as over, while its event socket is connected. */
+    internal val endedSubtitleDownload = MutableStateFlow<EndedSubtitleDownload?>(null)
 
     // Transcoder capability: null until probed. Concurrent callers share one probe.
     @Volatile

@@ -13,7 +13,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -374,7 +373,7 @@ class PlayerSheetsTest {
 
     /** A result downloads on a pick; while one downloads the others wait; the outcome shows. */
     @Test
-    fun aResultDownloadsOneAtATimeAndTheOutcomeShows() = runComposeUiTest {
+    fun aResultDownloadsUntilItShowsOrAnotherIsPicked() = runComposeUiTest {
         val results = listOf(
             SubtitleResult("a", "Dune.2021.srt", "OpenSubtitles", PlayerCommand.DownloadSubtitle("a")),
             SubtitleResult("b", "Dune.2021.SDH.srt", "OpenSubtitles", PlayerCommand.DownloadSubtitle("b")),
@@ -384,11 +383,24 @@ class PlayerSheetsTest {
         onNode(row("Dune.2021.srt")).performClick()
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.DownloadSubtitle("a")), commands) }
         state.value = search(results, downloading = "a")
-        onNode(row("Dune.2021.SDH.srt")).assertIsNotEnabled()
+        onNode(row("Dune.2021.SDH.srt")).performClick()
+        runOnIdle { assertEquals<PlayerCommand>(PlayerCommand.DownloadSubtitle("b"), commands.last()) }
         state.value = search(results, message = vc.subtitleDownloaded)
         onNodeWithText(vc.subtitleDownloaded).assertExists()
         state.value = search(searching = true)
         onNode(row("Dune.2021.srt")).assertDoesNotExist()
+    }
+
+    /** The remote stays on the result it picked while the server works on it, to go on from there. */
+    @Test
+    fun onTvTheResultDownloadingKeepsTheFocus() = runComposeUiTest {
+        val results = List(3) { SubtitleResult("k$it", "Dune.$it.srt", "OpenSubtitles", PlayerCommand.DownloadSubtitle("k$it")) }
+        val state = mutableStateOf(search(results))
+        player(FormFactor.TV, onCommand = { commands += it }) { testPlayerState(menu = PlayerMenu.SUBTITLE_SEARCH).copy(subtitleSearch = state.value) }
+        onNode(row("Dune.1.srt")).requestFocus().assertIsFocused()
+        state.value = search(results, downloading = "k1")
+        waitForIdle()
+        onNode(row("Dune.1.srt")).assertIsFocused()
     }
 
     /** A failed download says why right under the result picked, in view also far down a long list. */

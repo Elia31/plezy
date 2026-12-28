@@ -20,6 +20,8 @@ import kotlin.time.Duration.Companion.milliseconds
 class PlexLibraryEventSocketTest {
     private val connector = FakeLibraryEventConnector()
 
+    private val ended = mutableListOf<Pair<String, Int?>>()
+
     private fun TestScope.socket(baseUrl: String = "http://plex.test:32400", token: String? = "token-1") = PlexLibraryEventSocket(
         ServerId("plex_1"),
         baseUrl = { baseUrl },
@@ -28,6 +30,7 @@ class PlexLibraryEventSocketTest {
         scope = backgroundScope,
         timeSource = testScheduler.timeSource,
         debounce = 100.milliseconds,
+        onSubtitleDownloadEnded = { activity, error -> ended += activity to error },
     )
 
     private fun TestScope.collect(socket: PlexLibraryEventSocket): List<LibraryChangeEvent> {
@@ -76,6 +79,31 @@ class PlexLibraryEventSocketTest {
         runCurrent()
         assertEquals(2, events.size)
         assertEquals(setOf("1", "2"), events[1].libraryIds)
+        channel.dispose()
+    }
+
+    /** The frames as a Plex Media Server 1.43 sends them. */
+    @Test
+    fun `the end of a subtitle download is told with the answer of its provider and no other activity is`() = runTest {
+        val channel = socket()
+        val events = collect(channel)
+        channel.start()
+        runCurrent()
+        val connection = connector.connections.single()
+        fun activity(event: String, uuid: String, type: String = "subtitle.download", response: String = "") =
+            """{"NotificationContainer":{"type":"activity","size":1,"ActivityNotification":[{"event":"$event","uuid":"$uuid","Activity":""" +
+                """{"uuid":"$uuid","type":"$type","cancellable":false,"userID":1,"title":"Downloading Subtitle","subtitle":"","progress":100$response}}]}}"""
+
+        connection.push(activity("started", "a-1"))
+        connection.push(activity("ended", "a-2", type = "library.update.section"))
+        runCurrent()
+        assertEquals(emptyList(), ended)
+
+        connection.push(activity("ended", "a-1"))
+        connection.push(activity("ended", "a-3", response = ""","Response":{"error":429,"status":"Failed to download subtitle."}"""))
+        runCurrent()
+        assertEquals(listOf("a-1" to null, "a-3" to 429), ended)
+        assertEquals(emptyList(), events, "nothing in the library changed for it")
         channel.dispose()
     }
 

@@ -1355,6 +1355,7 @@ class PlaybackSession(
             result = result,
             searchLanguage = result.languageCode ?: result.language ?: "en",
             existingSourceIds = playing.result.mediaInfo?.subtitleTracks.orEmpty().map { it.id }.toSet(),
+            playing = { (current ?: playing).result.mediaInfo },
             position = { currentItemSeconds().seconds },
             isCurrent = { current?.item?.globalKey == playing.item.globalKey && !closed },
             switchToSource = { id -> switchSubtitleSource(id) },

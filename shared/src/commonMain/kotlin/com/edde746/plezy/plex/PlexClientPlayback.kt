@@ -81,6 +81,8 @@ data class PlexSubtitleSearchResult(
     val perfectMatch: Boolean = false,
     val downloaded: Boolean = false,
     val forced: Boolean = false,
+    /** The provider's own key of the subtitle; the row the server lists once it is downloaded carries it too. */
+    val sourceKey: String? = null,
 ) {
     companion object {
         fun fromJson(json: JsonObject) = PlexSubtitleSearchResult(
@@ -97,9 +99,16 @@ data class PlexSubtitleSearchResult(
             perfectMatch = json["perfectMatch"].flexBool(),
             downloaded = json["downloaded"].flexBool(),
             forced = json["forced"].flexBool(),
+            sourceKey = json["sourceKey"].scalarString(),
         )
     }
 }
+
+/** A subtitle download the server took on, as its [activity] ([getActivities]); null where it doesn't name one. */
+class PlexSubtitleDownload(val activity: String?)
+
+/** A subtitle download the server said is over: [error] is its provider's HTTP status, null when it went through. */
+internal class EndedSubtitleDownload(val activity: String, val error: Int?)
 
 /** A transcode's start path (relative, without the token) and the decision that produced it. */
 data class PlexTranscodeStart(val startPath: String?, val outcome: TranscodeDecisionOutcome)
@@ -160,6 +169,29 @@ suspend fun PlexClient.getVideoPlaybackData(
         val partId = playback.mediaInfo?.partId
         if (fromServer && partId != null) storedSubtitlePicks -= partId
     }
+}
+
+/**
+ * The subtitles the server lists at this moment for the file [getVideoPlaybackData] would play: never the cache's, so a
+ * failure throws, and with the files unchecked, as that can take a sleeping disk or a network mount many seconds.
+ */
+suspend fun PlexClient.listSubtitles(
+    ratingKey: String,
+    mediaIndex: Int = 0,
+    selectedMediaSourceId: String? = null,
+    position: Duration? = null,
+): List<MediaSubtitleTrack>? = onRequests {
+    val context = captureRequestContext()
+    val response = http.get(plexMetadataPath(ratingKey), DETAIL_METADATA_QUERY, context.headers)
+    throwIfHttpError(response)
+    parsePlexVideoPlaybackDataFromJson(
+        validatedPlaybackMetadata(responseObject(response.data)),
+        baseUrl = config.baseUrl,
+        token = context.token,
+        mediaIndex = mediaIndex,
+        selectedMediaSourceId = selectedMediaSourceId,
+        position = position,
+    ).mediaInfo?.subtitleTracks
 }
 
 private fun responseObject(data: JsonElement?): JsonObject? = when (data) {
@@ -641,7 +673,8 @@ suspend fun PlexClient.searchSubtitles(
 
 /**
  * Asks the server to download a found subtitle onto [ratingKey]. The server works asynchronously: the stream appears
- * later. An HTTP error throws.
+ * later, or never: a provider's refusal shows only in the activity's end. Null when the server didn't take it on; an
+ * HTTP error throws.
  */
 suspend fun PlexClient.downloadSubtitle(
     ratingKey: String,
@@ -651,7 +684,7 @@ suspend fun PlexClient.downloadSubtitle(
     hearingImpaired: Boolean,
     forced: Boolean,
     providerTitle: String,
-): Boolean = onRequests {
+): PlexSubtitleDownload? = onRequests {
     val response = http.put(
         "/library/metadata/$ratingKey/subtitles",
         mapOf(
@@ -664,8 +697,12 @@ suspend fun PlexClient.downloadSubtitle(
         ),
     )
     throwIfHttpError(response)
-    response.statusCode == 200
+    if (response.statusCode != 200) return@onRequests null
+    PlexSubtitleDownload(response.headers.entries.firstOrNull { it.key.equals(ACTIVITY_HEADER, ignoreCase = true) }?.value)
 }
+
+/** Names the activity a request started on the server. */
+private const val ACTIVITY_HEADER = "X-Plex-Activity"
 
 // Extras and cached sources.
 

@@ -849,6 +849,7 @@
     "subtitleDownloaded": "Subtitle downloaded",
     "subtitleDownloadedNotApplied": "Subtitle downloaded, but it could not be selected",
     "subtitleDownloadFailed": "Failed to download subtitle",
+    "subtitleDownloadRefused": "Your server couldn't get this subtitle (error ${code}). Pick another one, or try again later",
     "subtitleDownloadTimedOut": "The subtitle didn't appear in time. The download may have failed",
     "subtitleTrack": "Track ${n}",
     "subtitleFile": "Subtitle ${name}",

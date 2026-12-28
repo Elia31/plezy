@@ -409,8 +409,8 @@ internal fun FileInfoSheet(info: FileInfoState?, initial: FocusRequester, modifi
  * The subtitle search: the language (opening its list in place), the switch to SDH subtitles only
  * ([SubtitleSearchState.sdhOnly]), the title searched (each edit goes to the store, which
  * searches once typing pauses; Search on the keyboard searches at once; on TV the keyboard waits for Select and the
- * arrows leave the field), then a spinner while it searches, the results (each downloads on a pick; while one downloads
- * its row spins and the others wait) and the outcome or failure, a failed download's right under its result.
+ * arrows leave the field), then a spinner while it searches, the results (each downloads on a pick; the one downloading
+ * spins until it shows or another is picked) and the outcome or failure, a failed download's right under its result.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -473,7 +473,6 @@ internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusReq
                     modifier = Modifier.layoutProbe("player.search.result.$index"),
                     detail = result.detail,
                     choice = false,
-                    enabled = search.downloading == null,
                     contentLabel = true,
                     badge = if (downloading) {
                         { LoadingIndicator(Modifier.size(20.dp)) }

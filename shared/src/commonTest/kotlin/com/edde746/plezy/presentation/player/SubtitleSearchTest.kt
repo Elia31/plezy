@@ -6,6 +6,7 @@ import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
 import com.edde746.plezy.playback.session.SubtitleSearchHit
+import com.edde746.plezy.playback.tracks.SubtitleDownloadException
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.Track
 import dev.edde746.mpv.engine.TrackKind
@@ -190,6 +191,14 @@ class SubtitleSearchTest {
         dispatch(PlayerCommand.DownloadSubtitle("k1"))
         assertEquals(T.videoControls.subtitleDownloadFailed, state.subtitleSearch?.message)
 
+        session.downloadFailure = SubtitleDownloadException("refused", 429)
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        assertEquals("Your server couldn't get this subtitle (error 429). Pick another one, or try again later", state.subtitleSearch?.message)
+        session.downloadFailure = SubtitleDownloadException("an empty file", 200)
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        assertEquals(T.videoControls.subtitleDownloadFailed, state.subtitleSearch?.message, "200 is no error to name")
+        assertNull(state.osd, "the page says it")
+
         session.downloadFailure = null
         dispatch(PlayerCommand.SearchSubtitles("en", null, now = true))
         assertNull(state.subtitleSearch?.message)
@@ -199,6 +208,70 @@ class SubtitleSearchTest {
         dispatch(PlayerCommand.DownloadSubtitle("k1"))
         assertNull(state.menu)
         assertNull(state.subtitleSearch?.message)
+    }
+
+    /** Watching on while the server works: the page that would say why is closed by then. */
+    @Test
+    fun aDownloadThatFailsAfterItsPageClosedSaysSoOverTheVideo() = playerTest {
+        searchable()
+        session.searchHits = listOf(SubtitleSearchHit("k1", "a.srt", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        val answer = CompletableDeferred<Unit>()
+        session.downloads = { answer.await() }
+        session.downloadOutcome = SubtitleDownloadOutcome.TIMED_OUT
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        dispatch(PlayerCommand.CloseMenu)
+        assertNull(state.osd)
+        answer.complete(Unit)
+        advance(Duration.ZERO)
+        assertEquals(T.videoControls.subtitleDownloadTimedOut, state.osd)
+    }
+
+    /** A result the server takes long for doesn't hold up the others: the one picked last is the one that counts. */
+    @Test
+    fun anotherResultPickedMeanwhileTakesTheFirstOnesPlace() = playerTest {
+        searchable()
+        session.searchHits = listOf(SubtitleSearchHit("k1", "a.srt", null), SubtitleSearchHit("k2", "b.srt", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        val answers = List(2) { CompletableDeferred<Unit>() }
+        var asked = 0
+        session.downloads = { answers[asked++].await() }
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        assertEquals(1, asked, "one tap too many asks the server once")
+        dispatch(PlayerCommand.DownloadSubtitle("k2"))
+        assertEquals("k2", state.subtitleSearch?.downloading)
+        answers[0].complete(Unit)
+        advance(Duration.ZERO)
+        assertEquals("k2", state.subtitleSearch?.downloading, "the first one's end says nothing")
+        assertEquals(PlayerMenu.SUBTITLE_SEARCH, state.menu)
+        answers[1].complete(Unit)
+        advance(Duration.ZERO)
+        assertNull(state.menu, "the second one shows")
+    }
+
+    /** Tired of waiting, the viewer takes another subtitle, or none: the late one doesn't push it aside. */
+    @Test
+    fun aPickOfTheViewersOwnEndsTheWaitForADownload() = playerTest {
+        for (pick in listOf(2L, null)) {
+            searchable()
+            engineState { it.copy(tracks = listOf(Track(2, TrackKind.SUBTITLE, "German", "de", "subrip", selected = false, external = false))) }
+            session.searchHits = listOf(SubtitleSearchHit("k1", "a.srt", null))
+            dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+            var applied = false
+            val answer = CompletableDeferred<Unit>()
+            session.downloads = {
+                answer.await()
+                applied = true
+            }
+            dispatch(PlayerCommand.DownloadSubtitle("k1"))
+            assertEquals("k1", state.subtitleSearch?.downloading)
+            dispatch(PlayerCommand.SelectTrack(TrackKind.SUBTITLE, pick))
+            assertNull(state.subtitleSearch?.downloading)
+            answer.complete(Unit)
+            advance(Duration.ZERO)
+            assertEquals(false, applied)
+        }
     }
 
     /** The file loads anew for the subtitle: the toast that names it waits for the picture and stays to be read. */

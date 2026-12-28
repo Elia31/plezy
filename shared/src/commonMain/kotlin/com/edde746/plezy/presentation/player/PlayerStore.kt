@@ -37,6 +37,7 @@ import com.edde746.plezy.playback.session.playNextRetryPresentation
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
 import com.edde746.plezy.playback.session.SubtitleSearchHit
+import com.edde746.plezy.playback.tracks.SubtitleDownloadException
 import com.edde746.plezy.playback.tracks.SubtitleSearchQuery
 import com.edde746.plezy.presentation.watch.PlayerWatchUi
 import com.edde746.plezy.servers.childScope
@@ -1532,7 +1533,10 @@ class PlayerStore internal constructor(
                 closePage(PlayerMenu.VERSIONS)
             }
             is PlayerCommand.SelectSourceTrack -> update {
-                if (command.kind == TrackKind.SUBTITLE) forgetHiddenSubtitle()
+                if (command.kind == TrackKind.SUBTITLE) {
+                    leaveSubtitleDownload()
+                    forgetHiddenSubtitle()
+                }
                 session.selectSourceTrack(command.kind, command.id)
                 if (menu == PlayerMenu.TRACKS || menu == PlayerMenu.AUDIO || menu == PlayerMenu.SUBTITLES) menu = null
             }
@@ -1650,23 +1654,27 @@ class PlayerStore internal constructor(
     }
 
     /**
-     * Downloads result [key], one at a time. A subtitle that shows closes the sheet, and a toast names it once the video
-     * plays on with it ([confirmSubtitle]); any other outcome is the sheet's message, about that result.
+     * Downloads result [key]; a pick of another while the server works takes its place. A subtitle that shows closes the sheet, and a toast names it once the video
+     * plays on with it ([confirmSubtitle]); any other outcome is the sheet's message, about that result, and a toast
+     * where the sheet was closed meanwhile: opening it again searches anew.
      */
     private fun downloadSubtitle(key: String) = update {
-        if (downloadingSubtitle != null) return@update
+        if (downloadingSubtitle == key) return@update
+        leaveSubtitleDownload()
         downloadingSubtitle = key
         searchMessage = null
         failedSubtitle = null
         val release = searchHits.firstOrNull { it.key == key }?.label
         val replaced = session.engineState.value.loadId
         downloadJob = scope.launch {
+            var refusal: Int? = null
             val outcome = try {
                 session.downloadSubtitle(key)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "The subtitle download failed" }
+                refusal = (e as? SubtitleDownloadException)?.status?.takeIf { it >= 400 }
                 null
             }
             update {
@@ -1675,17 +1683,24 @@ class PlayerStore internal constructor(
                     SubtitleDownloadOutcome.APPLIED -> null
                     SubtitleDownloadOutcome.NOT_APPLIED -> T.videoControls.subtitleDownloadedNotApplied
                     SubtitleDownloadOutcome.TIMED_OUT -> T.videoControls.subtitleDownloadTimedOut
-                    null -> T.videoControls.subtitleDownloadFailed
+                    null -> refusal?.let { T.videoControls.subtitleDownloadRefused(it.toString()) } ?: T.videoControls.subtitleDownloadFailed
                 }
                 if (outcome == SubtitleDownloadOutcome.APPLIED) {
                     forgetHiddenSubtitle()
                     closePage(PlayerMenu.SUBTITLE_SEARCH)
                 } else {
                     failedSubtitle = key
+                    searchMessage?.takeIf { menu != PlayerMenu.SUBTITLE_SEARCH }?.let { showOsd(it, OsdIcon.SUBTITLES, SUBTITLE_TOAST) }
                 }
             }
             if (outcome == SubtitleDownloadOutcome.APPLIED) confirmSubtitle(release, replaced)
         }
+    }
+
+    /** The viewer picked a subtitle, or none, themselves: one still on its way no longer takes its place. */
+    private fun leaveSubtitleDownload() {
+        downloadJob?.cancel()
+        downloadingSubtitle = null
     }
 
     /**
@@ -2223,6 +2238,7 @@ class PlayerStore internal constructor(
                 if (menu == PlayerMenu.AUDIO) menu = null
             }
             TrackKind.SUBTITLE -> {
+                leaveSubtitleDownload()
                 forgetHiddenSubtitle()
                 subtitleTrack.request(TrackChoice(id))
                 if (menu == PlayerMenu.SUBTITLES) menu = null
@@ -2271,6 +2287,7 @@ class PlayerStore internal constructor(
      */
     private fun cycleSubtitles() {
         if (info.sourceSubtitles.isNotEmpty()) {
+            leaveSubtitleDownload()
             forgetHiddenSubtitle()
             return session.cycleSourceSubtitles()
         }

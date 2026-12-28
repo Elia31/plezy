@@ -120,6 +120,8 @@ internal fun plexPlaybackStreams(streams: JsonElement?): PlexPlaybackStreams {
                 selected = stream["selected"].flexBool(),
                 forced = stream["forced"].flexBool(),
                 key = stream["key"].stringOrNull(),
+                provider = stream["providerTitle"].trimmedText(),
+                sourceKey = stream["sourceKey"].trimmedText(),
             )
         }
     }

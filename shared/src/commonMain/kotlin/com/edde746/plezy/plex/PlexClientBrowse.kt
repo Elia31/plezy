@@ -775,4 +775,5 @@ internal fun PlexClient.createLibraryEventChannelImpl(): LibraryEventChannel? = 
     token = { config.token },
     connector = KtorLibraryEventConnector(httpClient),
     scope = scope,
+    onSubtitleDownloadEnded = { activity, error -> endedSubtitleDownload.value = EndedSubtitleDownload(activity, error) },
 )
