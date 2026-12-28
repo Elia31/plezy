@@ -5,7 +5,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
@@ -264,6 +267,23 @@ class PlayerSheetsTest {
         player(FormFactor.TV, onCommand = { commands += it }) { tracks.copy(menu = PlayerMenu.SUBTITLES) }
         onNode(row("Off")).performClick()
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.SelectTrack(TrackKind.SUBTITLE, null)), commands) }
+    }
+
+    /** The longest name OpenSubtitles gives a file is what tells it from the next one: none ends in "…", on any screen. */
+    @Test
+    fun aSubtitleFilesNameIsShownToItsEnd() {
+        val name = "Dune.Part.Two.2024.2160p.UHD.BluRay.REMUX.HDR10.DoVi.TrueHD.7.1.Atmos.HEVC-GRP [2160p BluRay SDH] (1).eng-SDH"
+        val pages = listOf(
+            tracks.copy(menu = PlayerMenu.SUBTITLES, subtitleTracks = listOf(TrackItem(1, "English SDH (SRT OpenSubtitles)", name, selected = true))),
+            testPlayerState(menu = PlayerMenu.SUBTITLE_SEARCH).copy(subtitleSearch = search(listOf(SubtitleResult("a", name, "OpenSubtitles", PlayerCommand.DownloadSubtitle("a"))))),
+        )
+        for (form in listOf(FormFactor.HANDHELD, FormFactor.TV)) for (page in pages) runComposeUiTest {
+            player(form) { page }
+            val texts = onAllNodes(hasText(name), useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { node ->
+                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.let { get -> mutableListOf<TextLayoutResult>().also { get(it) } }
+            }.flatten()
+            assertTrue(texts.isNotEmpty() && texts.none { it.hasVisualOverflow }, "$form ${page.menu}: ${texts.map { it.lineCount }} lines")
+        }
     }
 
     /** While the server transcodes the audio page picks the server's track; on Plex Search subtitles opens the search. */

@@ -1,6 +1,8 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.lang.LanguageNames
+import com.edde746.plezy.model.TrackLabelBuilder
+import com.edde746.plezy.playback.session.SubtitleFile
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
 import dev.edde746.mpv.engine.Track
@@ -10,19 +12,29 @@ import dev.edde746.mpv.engine.TrackKind
  * Track menu rows. The first line is the language, else the track's title, else "Track 2". The second line collects the
  * rest: the title (when the language took the first line and the title says more than the language), Forced, SDH,
  * Audio description, the codec, the channel layout, Default, External. The title is the file's own words: isolated
- * wherever it shares a line with the app's.
+ * wherever it shares a line with the app's. A subtitle the server downloaded reads as in Plex's own apps, with the exact
+ * name of its file on the second line ([TrackLabelBuilder.providedSubtitleLabel]).
  */
 internal object TrackLabels {
     private const val SEPARATOR = " · "
 
     /**
      * The menu rows for [kind]'s tracks among [tracks]. [selectedId] and [secondId] (the second subtitle's) override the
-     * engine's selection while a change is on its way (null: none). Subtitles start with "Off".
+     * engine's selection while a change is on its way (null: none). [files]: the subtitles the server downloaded, by the
+     * file the engine reads each from. Subtitles start with "Off".
      */
-    fun items(tracks: List<Track>, kind: TrackKind, selectedId: Long?, secondId: Long?, locale: String): List<TrackItem> {
+    fun items(
+        tracks: List<Track>,
+        kind: TrackKind,
+        selectedId: Long?,
+        secondId: Long?,
+        locale: String,
+        files: Map<String, SubtitleFile> = emptyMap(),
+    ): List<TrackItem> {
         val ofKind = tracks.filter { it.kind == kind }
         val rows = ofKind.mapIndexed { index, track ->
-            val (label, detail) = describe(track, index, locale)
+            val file = track.externalFilename?.let { files[it] }
+            val (label, detail) = if (file == null) describe(track, index, locale) else provided(track, file, tracks, locale)
             TrackItem(id = track.id, label = label, detail = detail, selected = track.id == selectedId, second = track.id == secondId)
         }
         if (kind != TrackKind.SUBTITLE) return rows
@@ -49,10 +61,19 @@ internal object TrackLabels {
      * Plex server names it), else its [name], and the [release] picked, unless the title says it already.
      */
     fun downloaded(track: Track, tracks: List<Track>, release: String?, locale: String): String {
+        val named = serverName(track, tracks, locale)?.let(::isolate) ?: name(track, tracks, locale)
+        return listOfNotNull(named, release?.takeIf { it !in track.title.orEmpty() }?.let(::isolate)).joinToString(SEPARATOR)
+    }
+
+    /** The title where that starts with the language and says more ("English SDH", as a Plex server names a subtitle). */
+    private fun serverName(track: Track, tracks: List<Track>, locale: String): String? {
         val language = naming(track, index(track, tracks), locale).first
-        val title = track.title?.trim().orEmpty()
-        val named = if (title.length > language.length && title.startsWith(language, ignoreCase = true)) isolate(title) else name(track, tracks, locale)
-        return listOfNotNull(named, release?.takeIf { it !in title }?.let(::isolate)).joinToString(SEPARATOR)
+        return track.title?.trim()?.takeIf { it.length > language.length && it.startsWith(language, ignoreCase = true) }
+    }
+
+    private fun provided(track: Track, file: SubtitleFile, tracks: List<Track>, locale: String): Pair<String, String?> {
+        val called = serverName(track, tracks, locale) ?: naming(track, index(track, tracks), locale).first
+        return TrackLabelBuilder.providedSubtitleLabel(called, track.codec, file.provider, file.name).let { it.primary to it.secondary }
     }
 
     private fun index(track: Track, tracks: List<Track>): Int =

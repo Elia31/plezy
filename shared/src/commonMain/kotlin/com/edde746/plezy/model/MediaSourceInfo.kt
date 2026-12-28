@@ -114,15 +114,19 @@ data class MediaSubtitleTrack(
 ) {
     val label: TrackLabel get() = labelForIndex(fallbackLabelIndex(index, id))
 
-    fun labelForIndex(visibleIndex: Int): TrackLabel = TrackLabelBuilder.subtitleLabel(
-        title = title,
-        language = language,
-        languageCode = languageCode,
-        codec = codec,
-        forced = forced,
-        displayTitle = displayTitle,
-        index = visibleIndex,
-    )
+    fun labelForIndex(visibleIndex: Int): TrackLabel {
+        val called = displayTitle ?: resolveTrackLanguageDisplay(language, languageCode)
+        if (provider != null && title != null && called != null) return TrackLabelBuilder.providedSubtitleLabel(called, codec, provider, title)
+        return TrackLabelBuilder.subtitleLabel(
+            title = title,
+            language = language,
+            languageCode = languageCode,
+            codec = codec,
+            forced = forced,
+            displayTitle = displayTitle,
+            index = visibleIndex,
+        )
+    }
 
     /** Whether this track is an external file (sidecar subtitle). */
     val isExternalFile: Boolean get() = external

@@ -36,6 +36,7 @@ import com.edde746.plezy.playback.session.PlayerSession
 import com.edde746.plezy.playback.session.playNextRetryPresentation
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
+import com.edde746.plezy.playback.session.SubtitleFile
 import com.edde746.plezy.playback.session.SubtitleSearchHit
 import com.edde746.plezy.playback.tracks.SubtitleDownloadException
 import com.edde746.plezy.playback.tracks.SubtitleSearchQuery
@@ -506,7 +507,7 @@ class PlayerStore internal constructor(
     internal val videoOnExternalScreen: StateFlow<Boolean> = mutableExternalScreen.asStateFlow()
 
     private val audioItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.AUDIO, it.selected, it.second, it.locale) }
-    private val subtitleItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.SUBTITLE, it.selected, it.second, it.locale) }
+    private val subtitleItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.SUBTITLE, it.selected, it.second, it.locale, it.files) }
     private val customSpeed = Memo<Pair<Double, String>, SpeedControl> { PlayerStates.customSpeed(it.first) }
     private val chapterMarks = Memo<Pair<List<Chapter>, Double>, List<Float>> { PlayerStates.chapterMarks(it.first, it.second) }
     private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { session.chapterSegments(engineState) }
@@ -3320,7 +3321,7 @@ class PlayerStore internal constructor(
             scan = if (scan.active) ScanRate(scan.forward, scan.label) else null,
             menu = menu,
             audioTracks = audioItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.AUDIO), null, locale)),
-            subtitleTracks = subtitleItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.SUBTITLE), selectedSecondSubtitle(), locale)),
+            subtitleTracks = subtitleItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.SUBTITLE), selectedSecondSubtitle(), locale, info.subtitleFiles)),
             customSpeed = customSpeed(currentSpeed to locale),
             subtitleDelay = PlayerStates.delay(TrackKind.SUBTITLE, subtitleDelay.resolve(engineState.subtitleDelaySeconds), config),
             audioDelay = PlayerStates.delay(TrackKind.AUDIO, audioDelay.resolve(engineState.audioDelaySeconds), config),
@@ -3482,7 +3483,13 @@ class PlayerStore internal constructor(
     private fun skipBadgeLabel(seconds: Int): String =
         if (seconds < 60) "$seconds${T.settings.secondsShort}" else formatTimecode(seconds.toDouble())
 
-    private data class TrackKey(val tracks: List<Track>, val selected: Long?, val second: Long?, val locale: String)
+    private data class TrackKey(
+        val tracks: List<Track>,
+        val selected: Long?,
+        val second: Long?,
+        val locale: String,
+        val files: Map<String, SubtitleFile> = emptyMap(),
+    )
 
     private data class ChapterKey(val chapters: List<Chapter>, val images: List<String?>, val current: Int, val canSeek: Boolean, val locale: String)
 

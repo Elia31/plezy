@@ -205,6 +205,9 @@ data class QualityChoice(
 /** One of the server's tracks of the source ([SessionInfo.sourceAudio]): its server [id], its [label] and [detail]. */
 data class SourceTrack(val id: Int, val label: String, val detail: String? = null, val selected: Boolean = false)
 
+/** A subtitle the server downloaded from its [provider] ("OpenSubtitles"), by the exact [name] of its file there. */
+data class SubtitleFile(val name: String, val provider: String)
+
 /** A chapter the server lists, with its thumbnail ([imageUrl]; a download's saved one first). */
 data class SessionChapter(val title: String?, val startSeconds: Double, val endSeconds: Double? = null, val imageUrl: String? = null)
 
@@ -255,6 +258,8 @@ data class QueueEntry(
  * @param multipart the video is several files behind each other: a seek into another one opens it.
  * @param sourceAudio / [sourceSubtitles] the server's tracks of the source while the player picks them on the server
  *   (it transcodes); empty otherwise, when the engine's own tracks are the choice.
+ * @param subtitleFiles the subtitles beside the video that the server downloaded, by the file the engine reads each from
+ *   (`Track.externalFilename`).
  * @param chapters the server's chapters with thumbnails; null when it has none, and the engine's chapters show.
  * @param chapterMarks the seek bar marks the chapters' starts (`show_chapter_markers_on_timeline`); the chapter list
  *   shows either way.
@@ -306,6 +311,7 @@ data class SessionInfo(
     val multipart: Boolean = false,
     val sourceAudio: List<SourceTrack> = emptyList(),
     val sourceSubtitles: List<SourceTrack> = emptyList(),
+    val subtitleFiles: Map<String, SubtitleFile> = emptyMap(),
     val chapters: List<SessionChapter>? = null,
     val chapterMarks: Boolean = true,
     val segments: List<SkipSegment>? = null,

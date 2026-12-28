@@ -474,6 +474,7 @@ internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusReq
                     detail = result.detail,
                     choice = false,
                     contentLabel = true,
+                    inFull = true,
                     badge = if (downloading) {
                         { LoadingIndicator(Modifier.size(20.dp)) }
                     } else {

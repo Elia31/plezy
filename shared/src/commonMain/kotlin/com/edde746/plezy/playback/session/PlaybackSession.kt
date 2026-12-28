@@ -588,6 +588,7 @@ class PlaybackSession(
                 multipart = timeline != null,
                 sourceAudio = sourceAudio(playing),
                 sourceSubtitles = sourceSubtitles(playing),
+                subtitleFiles = emptyMap(),
                 subtitleSearch = playing.backend?.capabilities?.externalSubtitleSearch == true && !context.usesLocalMedia,
                 // A transcoded download's file info is known without the server.
                 fileInfo = playing.backend != null || !result.downloadedQuality.isOriginal,
@@ -1162,6 +1163,7 @@ class PlaybackSession(
     private fun addSidecars(file: EngineFile, sidecars: List<PlaybackSubtitleSidecar>) {
         val stream = file.playing.result.videoUrl ?: return
         val headers = file.playing.context.streamHeaders.orEmpty()
+        val rows = file.playing.result.mediaInfo?.subtitleTracks.orEmpty()
         for (sidecar in sidecars) {
             val track = sidecar.track
             val asked = file.sidecarFetches[sidecar]
@@ -1171,6 +1173,8 @@ class PlaybackSession(
                 val local = env.sidecars.fetch(track.url, stream, headers, timeout) ?: return@async false
                 if (!file.outcome.firstFrame.await() || closed || this@PlaybackSession.file !== file) return@async false
                 file.sidecarUrls[local] = track.url
+                val row = rows.firstOrNull { it.id == sidecar.sourceStreamId }
+                if (row?.provider != null && row.title != null) updateInfo { it.copy(subtitleFiles = it.subtitleFiles + (local to SubtitleFile(row.title, row.provider))) }
                 output.addSubtitle(local, track.title, track.language)
                 true
             }

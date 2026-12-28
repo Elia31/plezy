@@ -1,6 +1,9 @@
 package com.edde746.plezy.presentation.player
 
+import com.edde746.plezy.model.MediaSubtitleTrack
+import com.edde746.plezy.model.TrackLabel
 import com.edde746.plezy.model.cleanSubtitleTitle
+import com.edde746.plezy.playback.session.SubtitleFile
 import dev.edde746.mpv.engine.Track
 import dev.edde746.mpv.engine.TrackKind
 import kotlin.test.Test
@@ -35,5 +38,27 @@ class TrackLabelsTest {
         val row = TrackLabels.items(tracks, TrackKind.SUBTITLE, selectedId = null, secondId = null, locale = "en").last()
         assertEquals("English", row.label)
         assertEquals("SRT · External", row.detail)
+    }
+
+    /** Two downloads of one language read the same but for their files' names: those stand alone, exactly as they are. */
+    @Test
+    fun aSubtitleTheServerDownloadedShowsItsFileAsPlexDoes() {
+        val name = "Dune- Part 2 (2024) [2160p BluRay SDH].eng-SDH"
+        fun external(id: Long, title: String?, file: String?) =
+            Track(id, TrackKind.SUBTITLE, title, "eng", "subrip", selected = false, external = true, externalFilename = file)
+        val tracks = listOf(external(1, "Englisch SDH", "/tmp/1.srt"), external(2, "Englisch SDH", "/tmp/2.srt"), external(3, null, "/tmp/3.srt"))
+        val files = mapOf("/tmp/1.srt" to SubtitleFile(name, "OpenSubtitles"), "/tmp/3.srt" to SubtitleFile("Dune", "OpenSubtitles"))
+        val rows = TrackLabels.items(tracks, TrackKind.SUBTITLE, selectedId = 1, secondId = null, locale = "de", files).drop(1)
+        assertEquals("Englisch SDH (SRT OpenSubtitles)" to name, rows[0].label to rows[0].detail)
+        assertEquals("Englisch", rows[1].label, "one that lies beside the video stays as it was")
+        assertEquals("Englisch (SRT OpenSubtitles)" to "Dune", rows[2].label to rows[2].detail)
+    }
+
+    /** While the server transcodes, its own list is the menu. */
+    @Test
+    fun theServersListShowsADownloadedFileTheSameWay() {
+        val row = MediaSubtitleTrack(id = 1, codec = "srt", languageCode = "eng", title = "Dune.2024.eng-SDH", displayTitle = "English SDH", selected = true, forced = false, key = "/library/streams/1")
+        assertEquals(TrackLabel("English SDH (SRT OpenSubtitles)", "Dune.2024.eng-SDH"), row.copy(provider = "OpenSubtitles").label)
+        assertEquals(TrackLabel("English", "Dune.2024.eng-SDH · SRT"), row.label)
     }
 }

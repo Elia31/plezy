@@ -879,6 +879,9 @@ private fun MenuItemText(label: String, detail: String?, contentLabel: Boolean, 
 /** A desktop menu's row height ([PlezyMenuItem], [SheetOption]): a pointer's, not a finger's. */
 internal val DesktopMenuRow = 36.dp
 
+/** The lines a name shown in full may take: room for the longest a file can have. */
+private const val FULL_NAME_LINES = 8
+
 /** A desktop menu row's icons. */
 private val DesktopMenuIcon = 20.dp
 
@@ -897,8 +900,9 @@ internal fun sheetOptionMinHeight(automotive: Boolean, controlHeight: Dp): Dp =
  * Not [enabled], it draws at 38 %. The [current] one of a list (the chapter playing, which its [leading] marks) is
  * bold and selected, without the check. [onLongClick] is the row's second action ([PlezySurface]'s, named
  * [onLongClickLabel]). [contentLabel], [contentDetail]: whether [label], [detail] is content text (an addon's or a
- * person's), which takes its direction from its first letter ([contentDirection]). On the desktop the row is a
- * pointer's ([DesktopMenuRow] high), as in its dropdowns.
+ * person's), which takes its direction from its first letter ([contentDirection]). [inFull]: both are names that tell one
+ * option from the next only when read to the end (a subtitle file's), so they take the lines they need. On the desktop
+ * the row is a pointer's ([DesktopMenuRow] high), as in its dropdowns.
  */
 @Composable
 fun SheetOption(
@@ -918,6 +922,7 @@ fun SheetOption(
     onLongClickLabel: String? = null,
     badge: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
+    inFull: Boolean = false,
 ) {
     val desktop = LocalWindowLayout.current.formFactor == FormFactor.DESKTOP
     val content = if (destructive) PlezyColors.Error else MaterialTheme.colorScheme.onSurface
@@ -946,14 +951,19 @@ fun SheetOption(
             if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
                 val labelStyle = MaterialTheme.typography.bodyLarge.let { if (current) it.copy(fontWeight = FontWeight.SemiBold) else it }
-                Text(label, style = if (contentLabel) labelStyle.contentDirection() else labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    label,
+                    style = if (contentLabel) labelStyle.contentDirection() else labelStyle,
+                    maxLines = if (inFull) FULL_NAME_LINES else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (detail != null) {
                     val detailStyle = MaterialTheme.typography.bodySmall
                     Text(
                         detail,
                         style = if (contentDetail) detailStyle.contentDirection() else detailStyle,
                         color = PlezyColors.MutedContent,
-                        maxLines = 1,
+                        maxLines = if (inFull) FULL_NAME_LINES else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

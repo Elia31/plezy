@@ -893,6 +893,7 @@ private fun TrackList(
             // A file's track title or our language name ("Track 2" without either, which opens on a letter of
             // the interface's own script in every language we ship).
             contentLabel = true,
+            inFull = true,
             onLongClick = if (secondAction != null) toggleSecond else null,
             onLongClickLabel = secondAction?.invoke(track),
             badge = if (track.second) ({ SecondBadge(Modifier.layoutProbe("player.menu.item.$index.second")) }) else null,

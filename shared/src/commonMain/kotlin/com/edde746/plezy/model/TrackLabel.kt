@@ -73,6 +73,15 @@ object TrackLabelBuilder {
         )
     }
 
+    /**
+     * A subtitle the server downloaded from [provider], as Plex's own apps show it: what the server calls it with its
+     * format and the provider ("English SDH (SRT OpenSubtitles)"), and under that the exact name of its [file].
+     */
+    fun providedSubtitleLabel(called: String, codec: String?, provider: String, file: String): TrackLabel {
+        val format = codec?.takeIf { it.isNotBlank() }?.let(::formatSubtitleCodec)
+        return TrackLabel("$called (${listOfNotNull(format, provider).joinToString(" ")})", file)
+    }
+
     private fun compose(
         languageDisplay: String?,
         title: String?,

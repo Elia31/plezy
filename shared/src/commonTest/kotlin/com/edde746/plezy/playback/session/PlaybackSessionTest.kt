@@ -2019,6 +2019,33 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun aSubtitleTheServerDownloadedKeepsItsFilesName() = runTest {
+        with(rig()) {
+            fun row(id: Int, provider: String?) =
+                MediaSubtitleTrack(id = id, title = "Movie.2024.$id", displayTitle = "English", selected = false, forced = false, key = "/library/streams/$id", provider = provider)
+            fun sidecar(id: Int) = PlaybackSubtitleSidecar(id, SubtitleSidecar("https://srv/library/streams/$id.srt", "English", "en"), preload = true)
+            subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nHello\n") }
+            backend.initialize = { options ->
+                val stream = SessionBackend.streamOf(options)
+                stream.copy(
+                    mediaInfo = MediaSourceInfo(stream.videoUrl.orEmpty(), emptyList(), listOf(row(8, null), row(9, "OpenSubtitles")), emptyList()),
+                    subtitleSidecars = listOf(sidecar(8), sidecar(9)),
+                )
+            }
+            try {
+                play(movie())
+                open(600.0)
+                idle()
+                val files = engine.state.tracks.filter { it.kind == TrackKind.SUBTITLE }.mapNotNull { it.externalFilename }
+                assertEquals(2, files.size)
+                assertEquals(mapOf(files.last() to SubtitleFile("Movie.2024.9", "OpenSubtitles")), session.info.value.subtitleFiles)
+            } finally {
+                removeSubtitleDirectory()
+            }
+        }
+    }
+
+    @Test
     fun aMeteredNetworkStartsAtTheCellularQuality() = runTest {
         with(rig()) {
             settings.set(AppSettings.cellularQualityPreset, TranscodeQualityPreset.P720_2MBPS)
