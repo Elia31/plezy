@@ -83,6 +83,7 @@ import com.edde746.plezy.playback.withoutSecrets
 import com.edde746.plezy.plex.PlexClient
 import com.edde746.plezy.plex.PlexSubtitleSearchResult
 import com.edde746.plezy.plex.pingTranscodeSession
+import com.edde746.plezy.plex.searchEverySubtitle
 import com.edde746.plezy.plex.searchSubtitles
 import com.edde746.plezy.plex.selectStreams
 import com.edde746.plezy.plex.selectedSubtitle
@@ -1328,14 +1329,10 @@ class PlaybackSession(
             else -> preferences?.subtitleAccessibility
         }
         val query = SubtitleSearchQuery.parse(title.orEmpty())
+        val sdh = query.accessibility(accessibility)
+        val forced = preferences?.forcedSubtitles ?: ForcedSubtitlePreference.PREFER_NON_FORCED
         val results = query.searchWith { name ->
-            plex.searchSubtitles(
-                playing.item.id,
-                language,
-                name,
-                accessibility = query.accessibility(accessibility),
-                forced = preferences?.forcedSubtitles ?: ForcedSubtitlePreference.PREFER_NON_FORCED,
-            )
+            if (name == null) plex.searchEverySubtitle(playing.item.id, language, sdh, forced) else plex.searchSubtitles(playing.item.id, language, name, sdh, forced)
         }
         foundSubtitles = playing.item.globalKey to results
         return results.map { r ->

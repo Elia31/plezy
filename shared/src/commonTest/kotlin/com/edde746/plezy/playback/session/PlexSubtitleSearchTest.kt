@@ -67,21 +67,36 @@ class PlexSubtitleSearchTest {
     fun withoutPreferencesTheSearchHasPlexsDefaults() = runTest {
         with(rig()) {
             search(this@runTest)
-            assertEquals("0" to "0", searches.single().let { it["hearingImpaired"] to it["forced"] })
+            assertEquals("0" to "0", searches.first().let { it["hearingImpaired"] to it["forced"] })
+        }
+    }
+
+    /** A provider answers with one page: every kind of subtitle is searched for on its own too, a name typed only as it is. */
+    @Test
+    fun theItemsSearchListsWhatOnlyTheKindsSearchesFind() = runTest {
+        with(rig { title -> if (title != null) "" else """{"key":"/sub/${searches.size}","title":"Movie.${searches.last().let { it["hearingImpaired"] + it["forced"] }}","codec":"srt"}""" }) {
+            assertEquals(listOf("Movie.00", "Movie.30", "Movie.20", "Movie.02"), search(this@runTest).map { it.label })
+            searches.clear()
+            assertEquals(1, session.searchSubtitles("en", null, sdhOnly = true).size)
+            assertEquals(listOf("2"), searches.map { it["hearingImpaired"] }, "SDH alone is one search")
         }
     }
 
     @Test
     fun theViewersSdhChoiceGoesBeforeTheAccounts() = runTest {
         with(rig()) {
-            search(this@runTest)
-            session.searchSubtitles("en", null, sdhOnly = true)
+            suspend fun asked(search: suspend () -> Unit): String? {
+                searches.clear()
+                search()
+                return searches.first()["hearingImpaired"]
+            }
+            assertEquals("0", asked { search(this@runTest) })
+            assertEquals("2", asked { session.searchSubtitles("en", null, sdhOnly = true) })
             assertFalse(session.searchesSdhOnly)
             profile = AccountPreferences(subtitleAccessibility = SubtitleAccessibilityPreference.ONLY_SDH)
             assertTrue(session.searchesSdhOnly)
-            session.searchSubtitles("en", null)
-            session.searchSubtitles("en", null, sdhOnly = false)
-            assertEquals(listOf("0", "2", "2", "1"), searches.map { it["hearingImpaired"] }, "turned off, SDH subtitles still come first")
+            assertEquals("2", asked { session.searchSubtitles("en", null) })
+            assertEquals("1", asked { session.searchSubtitles("en", null, sdhOnly = false) }, "turned off, SDH subtitles still come first")
         }
     }
 
@@ -104,7 +119,7 @@ class PlexSubtitleSearchTest {
         with(rig { title -> if (title == null) ofItem else "" }) {
             val hits = search(this@runTest, "https://www.opensubtitles.com/en/subtitles/9985693-movie-2024-1080p-web-dl-flux")
             assertEquals(listOf("/sub/2", "/sub/1"), hits.map { it.key })
-            assertEquals(listOf("movie 2024 1080p web dl flux", null), searches.map { it["title"] })
+            assertEquals(listOf("movie 2024 1080p web dl flux", null), searches.map { it["title"] }.distinct())
         }
     }
 }

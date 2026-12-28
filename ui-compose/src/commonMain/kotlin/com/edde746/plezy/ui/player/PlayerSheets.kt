@@ -62,6 +62,7 @@ import com.edde746.plezy.presentation.player.OptionChoice
 import com.edde746.plezy.presentation.player.PlayerOption
 import com.edde746.plezy.presentation.player.QueueItem
 import com.edde746.plezy.presentation.player.SleepTimerBanner
+import com.edde746.plezy.presentation.player.SubtitleResult
 import com.edde746.plezy.presentation.player.SubtitleSearchState
 import com.edde746.plezy.presentation.player.VersionsMenu
 import com.edde746.plezy.strings.T
@@ -406,6 +407,26 @@ internal fun FileInfoSheet(info: FileInfoState?, initial: FocusRequester, modifi
 }
 
 /**
+ * How many of [results] the page has rows for: the first ones at once, the rest a few with each frame. A popular film has
+ * a hundred, and composing them in one go would stop a TV for a second or two.
+ */
+@Composable
+private fun rowsSoFar(results: List<SubtitleResult>): Int {
+    var rows by remember(results) { mutableIntStateOf(FIRST_RESULTS) }
+    LaunchedEffect(results) {
+        while (rows < results.size) {
+            withFrameNanos { }
+            rows += RESULTS_PER_FRAME
+        }
+    }
+    return rows
+}
+
+/** More than a landscape screen shows. */
+private const val FIRST_RESULTS = 16
+private const val RESULTS_PER_FRAME = 4
+
+/**
  * The subtitle search: the language (opening its list in place), the switch to SDH subtitles only
  * ([SubtitleSearchState.sdhOnly]), the title searched (each edit goes to the store, which
  * searches once typing pauses; Search on the keyboard searches at once; on TV the keyboard waits for Select and the
@@ -421,6 +442,7 @@ internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusReq
     val keyboard = rememberKeyboardOnSelect()
     fun searchTitle(now: Boolean) = onCommand(PlayerCommand.SearchSubtitles(search.languageCode, query.text.toString().ifBlank { null }, now = now))
     OnTextChange(query) { searchTitle(now = false) }
+    val rows = rowsSoFar(search.results)
     MenuList(modifier) {
         PageEntry(
             PlezyIcons.Subtitles,
@@ -465,7 +487,7 @@ internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusReq
         )
         when {
             search.searching -> SheetSpinner()
-            else -> search.results.forEachIndexed { index, result ->
+            else -> search.results.take(rows).forEachIndexed { index, result ->
                 val downloading = search.downloading == result.key
                 SheetOption(
                     result.label,

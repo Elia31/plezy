@@ -411,6 +411,27 @@ class PlayerSheetsTest {
         onNode(row("Dune.2021.srt")).assertDoesNotExist()
     }
 
+    /** A popular film's results come to more than a hundred: the first show at once, and the last is there to be picked. */
+    @Test
+    fun aLongListOfResultsFillsUpToItsLast() = runComposeUiTest {
+        val results = List(150) { SubtitleResult("k$it", "Dune.$it.srt", "OpenSubtitles", PlayerCommand.DownloadSubtitle("k$it")) }
+        val state = mutableStateOf(search(searching = true))
+        player(FormFactor.TV, onCommand = { commands += it }) { testPlayerState(menu = PlayerMenu.SUBTITLE_SEARCH).copy(subtitleSearch = state.value) }
+        waitForIdle()
+        mainClock.autoAdvance = false
+        state.value = search(results)
+        mainClock.advanceTimeByFrame()
+        onNode(row("Dune.0.srt")).assertExists()
+        onNode(row("Dune.149.srt")).assertDoesNotExist()
+        mainClock.autoAdvance = true
+        waitForIdle()
+        onNode(row("Dune.149.srt")).performScrollTo().performClick()
+        state.value = search(results, downloading = "k149")
+        waitForIdle()
+        onNode(row("Dune.149.srt")).assertIsDisplayed()
+        runOnIdle { assertEquals<PlayerCommand>(PlayerCommand.DownloadSubtitle("k149"), commands.last()) }
+    }
+
     /** The remote stays on the result it picked while the server works on it, to go on from there. */
     @Test
     fun onTvTheResultDownloadingKeepsTheFocus() = runComposeUiTest {

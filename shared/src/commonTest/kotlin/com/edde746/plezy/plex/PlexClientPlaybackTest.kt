@@ -26,7 +26,9 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.headersOf
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -1090,6 +1092,70 @@ class PlexClientPlaybackTest {
 
         assertEquals("2", requests.single().query("hearingImpaired"))
         assertEquals("3", requests.single().query("forced"))
+    }
+
+    /** [searches] answered by their `hearingImpaired` and `forced`: names, each a hit with a key of that answer's own. */
+    private fun kindsClient(searches: MutableList<String>, answer: suspend (kind: String) -> List<String>) = testPlexClient({ request ->
+        val kind = request.query("hearingImpaired") + request.query("forced")
+        searches += kind
+        val hits = answer(kind).joinToString(",") { name ->
+            """{"id":1,"key":"/sub/$kind-$name","sourceKey":"/os/$name","title":"$name","hearingImpaired":${"sdh" in name},"forced":${"forced" in name}}"""
+        }
+        jsonResponse("""{"MediaContainer":{"Stream":[$hits]}}""")
+    })
+
+    @Test
+    fun `searchEverySubtitle adds what only the kinds bring to the answer of the search itself`() = runTest {
+        val searches = mutableListOf<String>()
+        val client = kindsClient(searches) { kind ->
+            when (kind) {
+                "10" -> listOf("sdh-1", "a", "b")
+                "20" -> listOf("sdh-1", "sdh-2")
+                "30" -> listOf("b", "a", "c")
+                "12" -> listOf("forced-1")
+                else -> error(kind)
+            }
+        }
+
+        val found = client.searchEverySubtitle("42", "en", SubtitleAccessibilityPreference.PREFER_SDH)
+
+        assertEquals(listOf("sdh-1", "a", "b", "sdh-2", "c", "forced-1"), found.map { it.title })
+        assertEquals("/sub/10-a", found[1].key, "the search's own hits keep their keys")
+        assertEquals(listOf("10", "20", "30", "12"), searches)
+
+        searches.clear()
+        client.searchEverySubtitle("42", "en", SubtitleAccessibilityPreference.ONLY_SDH)
+        client.searchEverySubtitle("42", "en", SubtitleAccessibilityPreference.PREFER_SDH, ForcedSubtitlePreference.ONLY_FORCED)
+        assertEquals(listOf("20", "12", "22", "32"), searches, "nothing that isn't wanted")
+    }
+
+    @Test
+    fun `searchEverySubtitle knows a subtitle without a source by all the rest`() = runTest {
+        var answers = 0
+        val client = testPlexClient({
+            answers++
+            jsonResponse("""{"MediaContainer":{"Stream":[{"id":$answers,"key":"/sub/$answers","title":"Movie.2024","score":5},{"id":9,"key":"/sub/9$answers","title":"Movie.2024","score":7}]}}""")
+        })
+
+        assertEquals(listOf(5.0, 7.0), client.searchEverySubtitle("42", "en").map { it.score })
+        assertEquals(4, answers)
+    }
+
+    @Test
+    fun `searchEverySubtitle leaves out a kind that fails or hangs but not a failure of the search itself`() = runTest {
+        val client = kindsClient(mutableListOf()) { kind ->
+            when (kind) {
+                "00" -> listOf("a")
+                "30" -> throw IOException("no answer")
+                "20" -> listOf("sdh-1")
+                else -> awaitCancellation()
+            }
+        }
+        assertEquals(listOf("a", "sdh-1"), client.searchEverySubtitle("42", "en").map { it.title })
+        assertEquals(5_000L, testScheduler.currentTime)
+
+        val refusing = testPlexClient({ request -> jsonResponse("{}", if (request.query("hearingImpaired") + request.query("forced") == "00") 500 else 200) })
+        assertEquals(500, assertFailsWith<MediaServerHttpException> { refusing.searchEverySubtitle("42", "en") }.statusCode)
     }
 
     @Test

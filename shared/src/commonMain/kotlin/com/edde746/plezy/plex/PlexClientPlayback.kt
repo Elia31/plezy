@@ -49,6 +49,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -670,6 +672,60 @@ suspend fun PlexClient.searchSubtitles(
     throwIfHttpError(response)
     response.data.mediaContainer()?.get("Stream").objectList().map(PlexSubtitleSearchResult::fromJson)
 }
+
+/**
+ * As many subtitles as the server's providers tell of for [ratingKey] itself. A provider may answer a search with the
+ * first page of what it has, and the server passes on no wish for the next one; but SDH subtitles, the others and forced
+ * ones can be searched for apart, each kind for an answer of its own. [searchSubtitles]'s answer comes first as it is,
+ * then what only the kinds' have, the preferred one's before the other's. A kind that fails, or takes
+ * [OTHER_KINDS_WITHIN] longer, is left out.
+ */
+suspend fun PlexClient.searchEverySubtitle(
+    ratingKey: String,
+    language: String,
+    accessibility: SubtitleAccessibilityPreference = SubtitleAccessibilityPreference.PREFER_NON_SDH,
+    forced: ForcedSubtitlePreference = ForcedSubtitlePreference.PREFER_NON_FORCED,
+): List<PlexSubtitleSearchResult> = coroutineScope {
+    val sdh = SubtitleAccessibilityPreference.ONLY_SDH to forced
+    val others = SubtitleAccessibilityPreference.ONLY_NON_SDH to forced
+    val forcedOnes = (accessibility to ForcedSubtitlePreference.ONLY_FORCED)
+        .takeIf { forced == ForcedSubtitlePreference.PREFER_FORCED || forced == ForcedSubtitlePreference.PREFER_NON_FORCED }
+    val kinds = when (accessibility) {
+        SubtitleAccessibilityPreference.PREFER_SDH -> listOfNotNull(sdh, others, forcedOnes)
+        SubtitleAccessibilityPreference.PREFER_NON_SDH -> listOfNotNull(others, sdh, forcedOnes)
+        // One kind is all that is wanted, and the search itself is for it.
+        SubtitleAccessibilityPreference.ONLY_SDH, SubtitleAccessibilityPreference.ONLY_NON_SDH -> emptyList()
+    }
+    val answers = kinds.map { (kind, forcedKind) ->
+        async {
+            try {
+                searchSubtitles(ratingKey, language, accessibility = kind, forced = forcedKind)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "The search for $kind, $forcedKind subtitles failed" }
+                emptyList()
+            }
+        }
+    }
+    val found = searchSubtitles(ratingKey, language, accessibility = accessibility, forced = forced).toMutableList()
+    withTimeoutOrNull(OTHER_KINDS_WITHIN) { answers.joinAll() }
+    for (answer in answers) {
+        if (!answer.isCompleted) {
+            answer.cancel()
+            continue
+        }
+        for (result in answer.await()) if (found.none { it.isSameSubtitleAs(result) }) found += result
+    }
+    found
+}
+
+/** How much longer than the search itself the searches for the other kinds may take. */
+private val OTHER_KINDS_WITHIN = 5.seconds
+
+/** Two searches' results for one subtitle: the server gives each a key of its own, the provider's stays. */
+private fun PlexSubtitleSearchResult.isSameSubtitleAs(other: PlexSubtitleSearchResult): Boolean =
+    sourceKey != null && sourceKey == other.sourceKey || copy(id = 0, key = "", sourceKey = null) == other.copy(id = 0, key = "", sourceKey = null)
 
 /**
  * Asks the server to download a found subtitle onto [ratingKey]. The server works asynchronously: the stream appears
