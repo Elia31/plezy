@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,6 +36,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.edde746.plezy.ui.components.ButtonStyle
+import com.edde746.plezy.ui.components.PlezyButton
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -85,6 +92,7 @@ import com.edde746.plezy.ui.seerr.SeerrSettingsScreen
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.edde746.plezy.presentation.metadata.UnmatchConfirm
+import com.edde746.plezy.ui.components.AppCover
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.LocalAppVisible
 import com.edde746.plezy.ui.components.LocalBackPress
@@ -134,8 +142,16 @@ import com.edde746.plezy.ui.music.NowPlayingScreen
 import com.edde746.plezy.ui.music.nowPlayingRailItem
 import com.edde746.plezy.ui.livetv.LiveTvScreen
 import com.edde746.plezy.ui.livetv.ShowScheduleScreen
+import com.edde746.plezy.ui.libraries.HeldLibrariesSheet
 import com.edde746.plezy.ui.libraries.LibrariesDestination
+import com.edde746.plezy.presentation.libraries.HeldLibraries
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
+import com.edde746.plezy.ui.navigation.BelowStatusBar
 import com.edde746.plezy.ui.navigation.LocalStatusBarOverlap
+import com.edde746.plezy.ui.navigation.LocalStatusBarRoom
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.BarProfile
 import com.edde746.plezy.ui.navigation.NavigationScaffold
@@ -291,19 +307,39 @@ internal fun scaledDensity(density: Density, scale: Double): Density =
  * surface under the window content shows through. Back pops the stack; at a destination's root it goes through the
  * shell ([com.edde746.plezy.presentation.navigation.ShellStore.back]): to the first destination, then "Press back
  * again to exit" for 3 s, then out of the app. A desktop keyboard's Escape at the first destination's root only takes
- * the window out of fullscreen. A profile switch ([AppSession.profileSession]) makes every screen anew. A desktop window
+ * the window out of fullscreen. A profile switch ([AppSession.profileSession]) makes every screen anew, under
+ * "Switching profile…" ([AppCover], harness name `app.switching`) from its commit until they are there. A desktop window
  * has its own shortcuts ([desktopShortcuts]) and the mouse's back button ([MouseBackButton]). Once the app has drawn its
  * first frame, the start's remaining work runs ([afterFirstFrame]). Casting's overlays lie over all of it
  * ([CastOverlays]), and its sender is the cast buttons' ([LocalCastSender]); a TV casts nowhere (it is what others cast
  * to), so it has none.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppContent(app: AppSession) {
     val profileSession by app.profileSession.collectAsState()
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
     CompositionLocalProvider(LocalCastSender provides app.castSender.takeIf { !tv }) {
-        key(profileSession) { ProfileContent(app) }
+        key(profileSession.count) { ProfileContent(app) }
         CastOverlays(app)
+    }
+    // Read with the screens' key: the frame that takes it away shows the new screens.
+    if (profileSession.covered) {
+        AppCover("app.switching") {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(T.profiles.switchingProfile, style = MaterialTheme.typography.headlineSmall)
+                if (profileSession.failed) {
+                    val retry = remember { FocusRequester() }
+                    PlezyButton(
+                        T.common.retry, app::retryRestart, Modifier.focusRequester(retry).layoutProbe("app.switching.retry"),
+                        style = ButtonStyle.PRIMARY, icon = PlezyIcons.Refresh,
+                    )
+                    LaunchedEffect(retry) { retry.requestFocus() }
+                } else {
+                    LoadingIndicator()
+                }
+            }
+        }
     }
 }
 
@@ -381,6 +417,22 @@ private fun ChromeContent(app: AppSession) {
     // Search keeps Search highlighted.
     val highlighted = shell.selected
     val profile = app.userMenu.state.collectAsState().value.active
+    // A phone's hold on the bar's Libraries item opens the library switcher, with a short buzz, where it has a list to
+    // pick from; going offline closes it (a profile switch makes this anew, [AppContent]).
+    val switcher = remember { mutableStateOf<HeldLibraries?>(null) }
+    LaunchedEffect(shell.offline) { if (shell.offline) switcher.value = null }
+    val haptics = LocalHapticFeedback.current
+    val holdScope = rememberCoroutineScope()
+    val onLibrariesHold = remember(app, switcher, haptics) {
+        {
+            holdScope.launch {
+                val libraries = app.heldLibraries() ?: return@launch
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                switcher.value = libraries
+            }
+            Unit
+        }
+    }.takeIf { LocalWindowLayout.current.formFactor == FormFactor.HANDHELD }
     // On a TV, whose boxes take a second or two over it, Back while the player opens is its own, not the screen's still
     // in view: nothing opens.
     val backPress = LocalBackPress.current
@@ -423,12 +475,16 @@ private fun ChromeContent(app: AppSession) {
                 offline = shell.offline,
                 menu = { held, open, onDismiss -> ProfileMenu(app, open, onDismiss, held, app.shell::select) },
             ),
+            onLibrariesHold = onLibrariesHold,
         ) {
             val authLine = banner?.takeIf { screen != Route.Player && screen != Route.NowPlaying && !shell.offline }
             Column(Modifier.fillMaxSize()) {
                 authLine?.let { AuthLine(it, app::signInAgain, Modifier.padding(top = statusBarOverlap)) }
                 // Under the line the screen starts below the status bar.
-                CompositionLocalProvider(LocalStatusBarOverlap provides if (authLine != null) null else LocalStatusBarOverlap.current) {
+                CompositionLocalProvider(
+                    LocalStatusBarOverlap provides if (authLine != null) null else LocalStatusBarOverlap.current,
+                    LocalStatusBarRoom provides if (authLine != null) 0.dp else LocalStatusBarRoom.current,
+                ) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // A pushed screen is drawn over the one under it, a popped one over the one it returns to. TV boxes animate
                 // that one layer (the pushed screen fades in, the popped one fades out); elsewhere the two cross-fade. The
@@ -463,7 +519,7 @@ private fun ChromeContent(app: AppSession) {
                     entryProvider = { route ->
                         val focusGate = Modifier.focusGate { focusScreen == route }
                         if (route == Route.Player) {
-                            NavEntry(route, contentKey = screenKey(route), metadata = PlayerOpensAtOnce + (ScreenRoute to route)) { Box(focusGate) { RouteContent(app, route) } }
+                            NavEntry(route, contentKey = screenKey(route), metadata = PlayerOpensAtOnce + (ScreenRoute to route)) { Box(focusGate) { BelowStatusBar { RouteContent(app, route) } } }
                         } else {
                             NavEntry(route, contentKey = screenKey(route), metadata = mapOf(ScreenRoute to route)) {
                                 // Focus that drops on the screen goes back into it (the player has a home of its own).
@@ -475,7 +531,7 @@ private fun ChromeContent(app: AppSession) {
                                         LocalAppVisible provides visible,
                                         LocalMenuAnchor provides menuAnchor,
                                     ) {
-                                        RouteContent(app, route)
+                                        if (TopLevelDestination.of(route) != null) RouteContent(app, route) else BelowStatusBar { RouteContent(app, route) }
                                     }
                                 }
                             }
@@ -506,6 +562,7 @@ private fun ChromeContent(app: AppSession) {
                 }
             }
         }
+        HeldLibrariesSheet(switcher.value, onLibrary = app::pickLibrary, onDismiss = { switcher.value = null })
         // A sheet's parting message ("Request submitted") is the app's notice, shown over the screen it closed back to.
         layout.sheet?.let { SheetContent(app, it, onNotice = app::notify) }
         ExitPrompt(shell.exitPrompt, Modifier.align(Alignment.BottomCenter))

@@ -95,6 +95,11 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.semantics.onLongClick
+import com.edde746.plezy.ui.components.menuGestures
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import com.edde746.plezy.model.FormFactor
@@ -205,6 +210,7 @@ private val ScrimFade = 24.dp
  * @param atRoot the current destination shows its root: Back steps to the navigation only there; on a pushed screen
  *   it pops the screen first.
  * @param bottomAccessory docked at the content's foot, above the bottom bar or beside the rail (the music mini-player).
+ * @param onLibrariesHold a hold on the bar's Libraries item ([holdGesture]); the rail's and the TV column's take none.
  */
 @Composable
 fun NavigationScaffold(
@@ -219,6 +225,7 @@ fun NavigationScaffold(
     atRoot: Boolean = true,
     footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)? = null,
     barProfile: BarProfile? = null,
+    onLibrariesHold: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     // The content keeps one call site whatever the layout, so neither hiding the chrome (entering the player) nor a
@@ -247,6 +254,8 @@ fun NavigationScaffold(
     val density = LocalDensity.current
     val statusBar = if (show && kind == NavigationKind.BAR) with(density) { WindowInsets.appArea.getTop(this).toDp() } else 0.dp
     val overlap = remember(statusBar) { if (statusBar > 0.dp) StatusBarOverlap(statusBar) else null }
+    // A phone's pushed screen starts below it, and may reach up under it ([UnderStatusBar]).
+    val room = if (kind == NavigationKind.BAR) with(density) { WindowInsets.appArea.getTop(this).toDp() } - statusBar else 0.dp
     val entry = nav.entry
     val tv = side != null && kind == NavigationKind.TV_SIDE
     // Back on the desktop's rail and the TV column (a screen's own Back, a stack's pop, comes first): from the screen it
@@ -301,11 +310,11 @@ fun NavigationScaffold(
         if (start > 0.dp) Box(Modifier.width(start).fillMaxHeight().background(PlezyColors.Background))
         Column(Modifier.fillMaxSize().padding(start = start)) {
             Box(Modifier.weight(1f).extendUp(statusBar).then(if (tv) Modifier.towardTvColumn(entry) else Modifier).screenGroup(nav).layoutProbe("nav.content", reportsFocus = false).onPlaced { side?.place = it }) {
-                CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalSideNavigation provides side) { content() }
+                CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides room, LocalSideNavigation provides side) { content() }
             }
             bottomAccessory()
             // The keyboard covers the bar, as it does the screen's foot: the screen keeps the room above the keyboard.
-            if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, onSelect, barLabels, barProfile, Modifier)
+            if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, onSelect, barLabels, barProfile, onLibrariesHold, Modifier)
         }
         if (side != null) {
             // Focus that sat on the navigation as an overlay opened goes to the screen as it closes.
@@ -382,6 +391,37 @@ class StatusBarOverlap internal constructor(val height: Dp)
 
 /** The current screen's [StatusBarOverlap]; null where the screen starts below the status bar. */
 val LocalStatusBarOverlap = staticCompositionLocalOf<StatusBarOverlap?> { null }
+
+/** How far above the current screen's top the status bar reaches, which the screen may draw under ([UnderStatusBar]). */
+val LocalStatusBarRoom = staticCompositionLocalOf { 0.dp }
+
+/**
+ * [content] drawn from the window's top edge, under the status bar, where the current screen starts below it (a pushed
+ * screen on a phone): [statusBarOverlap] says how far, so what [content] places by it stays where it was.
+ */
+@Composable
+fun UnderStatusBar(content: @Composable () -> Unit) {
+    // One call site whatever the room: the banner coming or going, or the layout changing, keeps the content's state.
+    val room = LocalStatusBarRoom.current
+    val inherited = LocalStatusBarOverlap.current
+    val overlap = remember(room, inherited) { if (room > 0.dp) StatusBarOverlap((inherited?.height ?: 0.dp) + room) else inherited }
+    Box(Modifier.fillMaxSize().extendUp(room)) {
+        CompositionLocalProvider(LocalStatusBarOverlap provides overlap, LocalStatusBarRoom provides 0.dp) { content() }
+    }
+}
+
+/**
+ * [content] (a pushed screen or the player) drawn from below the status bar, where it is while the bar is hidden: the bar
+ * comes back as soon as the screen is popped, and the screen fades out over the top-level one, which reaches under the
+ * status bar, without moving up with it.
+ */
+@Composable
+fun BelowStatusBar(content: @Composable () -> Unit) {
+    val overlap = statusBarOverlap
+    Box(Modifier.fillMaxSize().padding(top = overlap)) {
+        CompositionLocalProvider(LocalStatusBarOverlap provides null, LocalStatusBarRoom provides LocalStatusBarRoom.current + overlap) { content() }
+    }
+}
 
 /** How far the top of the current screen lies under the status bar: start its content this much lower. */
 val statusBarOverlap: Dp
@@ -564,7 +604,7 @@ internal fun OfflineMark(size: Dp, modifier: Modifier = Modifier) {
  * With a [profile] the bar ends in its item, which leaves Settings, and Downloads and Explore where the destinations
  * outnumber the bar's places, to its menu ([NavigationTabs.profileMenuHeld]): its pick opens the menu rather than
  * showing a destination, and it shows selected while one of those destinations does. It reads as the profile's name and
- * that it is the profile menu.
+ * that it is the profile menu. [onLibrariesHold] is the Libraries item's hold ([holdGesture]).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -574,6 +614,7 @@ private fun BottomBar(
     onSelect: (TopLevelDestination) -> Unit,
     labels: Boolean,
     profile: BarProfile?,
+    onLibrariesHold: (() -> Unit)?,
     modifier: Modifier,
 ) {
     val insets = ShortNavigationBarDefaults.windowInsets
@@ -603,7 +644,16 @@ private fun BottomBar(
                     unselectedTextColor = PlezyColors.TextMuted,
                 )
                 for (destination in shown) {
-                    BarItem(destination.label, { Icon(destination.icon(), contentDescription = null) }, destination == selected, "nav.${destination.probeName}", labels, labelSize, colors) {
+                    BarItem(
+                        destination.label,
+                        { Icon(destination.icon(), contentDescription = null) },
+                        destination == selected,
+                        "nav.${destination.probeName}",
+                        labels,
+                        labelSize,
+                        colors,
+                        onHold = onLibrariesHold.takeIf { destination == TopLevelDestination.LIBRARIES },
+                    ) {
                         onSelect(destination)
                     }
                 }
@@ -638,7 +688,7 @@ private fun BottomBar(
 /**
  * One of [BottomBar]'s items: its [icon] over its [label] ([labels]; else the icon alone, named [label]). The icon is
  * never read out on its own (an avatar's initial): the item reads as [label], or as [description] where given, and
- * [state] where given ("Offline").
+ * [state] where given ("Offline"). [onHold]: what holding it does ([holdGesture]).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -652,12 +702,13 @@ private fun BarItem(
     colors: NavigationItemColors,
     description: String? = null,
     state: String? = null,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     ShortNavigationBarItem(
         selected = selected,
         onClick = onClick,
-        modifier = Modifier.layoutProbe(probe).then(
+        modifier = Modifier.layoutProbe(probe).then(if (onHold != null) Modifier.holdGesture(onHold) else Modifier).then(
             if (description != null) {
                 Modifier.semantics {
                     contentDescription = description
@@ -675,6 +726,37 @@ private fun BarItem(
         },
         colors = colors,
     )
+}
+
+/**
+ * A hold on a bar item: a press that lasts the long-press timeout without leaving it, a right click, or the Menu key or
+ * Shift+F10 ([menuGestures]); screen readers offer it as the item's long-click action, named Select library (the one
+ * item that has a hold). A held press's release never reaches the item, so it doesn't also pick it; a shorter press
+ * goes to the item at once, as without a hold.
+ */
+@Composable
+private fun Modifier.holdGesture(onHold: () -> Unit): Modifier {
+    val hold by rememberUpdatedState(onHold)
+    return menuGestures { hold() }
+        .semantics {
+            onLongClick(T.libraries.selectLibrary) {
+                hold()
+                true
+            }
+        }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                // The initial pass, ahead of the item's own click handling, which then never sees a held press end.
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation(PointerEventPass.Initial) ?: Unit }
+                if (ended != null) return@awaitEachGesture
+                hold()
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
 }
 
 /** A bar item's icon's side, Material's. */
