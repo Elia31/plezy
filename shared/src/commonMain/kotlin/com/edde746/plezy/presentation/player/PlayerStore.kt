@@ -3738,7 +3738,7 @@ class PlayerStore internal constructor(
 
         /** How long a downloaded subtitle's toast waits for the video to play again, and then for the engine to list it. */
         val SUBTITLE_RELOADS_WITHIN = 60.seconds
-        val SUBTITLE_LISTED_WITHIN = 3.seconds
+        val SUBTITLE_LISTED_WITHIN = 10.seconds
 
         /** The volume shortcuts' step, in points. */
         const val SHORTCUT_VOLUME_STEP = 10.0

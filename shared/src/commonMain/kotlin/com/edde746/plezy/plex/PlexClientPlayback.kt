@@ -175,7 +175,8 @@ suspend fun PlexClient.getVideoPlaybackData(
 
 /**
  * The subtitles the server lists at this moment for the file [getVideoPlaybackData] would play: never the cache's, so a
- * failure throws, and with the files unchecked, as that can take a sleeping disk or a network mount many seconds.
+ * failure throws, with the files unchecked and the folder looked through only after the answer
+ * ([BACKGROUND_REFRESH_QUERY]), as either can take a sleeping disk or a network mount many seconds.
  */
 suspend fun PlexClient.listSubtitles(
     ratingKey: String,
@@ -184,7 +185,7 @@ suspend fun PlexClient.listSubtitles(
     position: Duration? = null,
 ): List<MediaSubtitleTrack>? = onRequests {
     val context = captureRequestContext()
-    val response = http.get(plexMetadataPath(ratingKey), DETAIL_METADATA_QUERY, context.headers)
+    val response = http.get(plexMetadataPath(ratingKey), DETAIL_METADATA_QUERY + BACKGROUND_REFRESH_QUERY, context.headers)
     throwIfHttpError(response)
     parsePlexVideoPlaybackDataFromJson(
         validatedPlaybackMetadata(responseObject(response.data)),

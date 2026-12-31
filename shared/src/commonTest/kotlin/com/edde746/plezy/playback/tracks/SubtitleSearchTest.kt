@@ -80,6 +80,7 @@ class SubtitleSearchTest {
         assertEquals(3, polls)
         assertEquals(6_000L, testScheduler.currentTime)
         assertEquals("1", requests.last().url.parameters["checkFiles"], "playback's row in the cache has the subtitle then")
+        assertEquals("1", requests[1].url.parameters["asyncRefreshLocalMediaAgent"], "a poll waits for no disk")
         val put = requests.first()
         assertEquals("/library/metadata/42/subtitles", put.url.encodedPath)
         assertEquals("srt", put.url.parameters["codec"])

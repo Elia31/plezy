@@ -313,8 +313,22 @@ class SubtitleSearchTest {
         dispatch(PlayerCommand.DownloadSubtitle("k1"))
         engineState { it.copy(loadId = it.loadId + 1, playbackRestarts = 1) }
         assertNull(state.osd)
-        advance(3.seconds)
+        advance(10.seconds)
         assertEquals(T.videoControls.subtitleDownloaded, state.osd)
+    }
+
+    /** A slow device lists the subtitle's file seconds after the picture is back: it is named all the same. */
+    @Test
+    fun aSubtitleListedLateIsStillNamed() = playerTest {
+        searchable()
+        session.searchHits = listOf(SubtitleSearchHit("k1", "Movie.2024.WEB-DL-GRP", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        engineState { it.copy(loadId = it.loadId + 1, playbackRestarts = 1) }
+        advance(8.seconds)
+        assertNull(state.osd, "nothing to name yet")
+        engineState { it.copy(tracks = listOf(Track(2, TrackKind.SUBTITLE, "English SDH", "en", "subrip", selected = true, external = true))) }
+        assertEquals("Subtitles on: English SDH · Movie.2024.WEB-DL-GRP", state.osd?.filterNot { it in ISOLATES })
     }
 
     /** The next episode under the open page searches for itself; with the page closed the old results go. */
@@ -370,7 +384,7 @@ class SubtitleSearchTest {
         dispatch(PlayerCommand.DownloadSubtitle("b"))
         assertNull(state.menu, "the later search's subtitle downloads and shows")
         engineState { it.copy(loadId = it.loadId + 1, playbackRestarts = 1) }
-        advance(3.seconds)
+        advance(10.seconds)
         assertEquals(T.videoControls.subtitleDownloaded, state.osd)
     }
 }
